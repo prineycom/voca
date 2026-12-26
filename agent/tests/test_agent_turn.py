@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from livekit import rtc
 from livekit.agents import StopResponse, llm, stt
 from livekit.agents.voice.events import AgentStateChangedEvent
 
@@ -27,6 +28,7 @@ from voca.conversation.memory import HEADER
 from voca.conversation.skills import SkillLimits, collect, listing
 from voca.conversation.summarizer import Failure, Summarizer, Summary
 from voca.conversation.verdict import Ask, DecisionFailure, Sorted, SorterPrompt
+from voca.session.recordings import Recordings
 from voca.telemetry.jsonl import JsonlLog
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "instructions.example"
@@ -1113,6 +1115,42 @@ def test_stt_drops_noise_while_speaking(tmp_path: Path) -> None:
     assert all(row["branch"] == "stt" and row["dropped"] for row in sorted_rows)
     assert all(row["choice"] == "noise" and row["speaking"] for row in sorted_rows)
     assert agent.passed == []
+
+
+def test_recorded_only_passed_finals(tmp_path: Path) -> None:
+    recordings = Recordings(
+        tmp_path / "r", 1 << 30, "s", JsonlLog(tmp_path / "rec.jsonl", session="t")
+    )
+    agent, _, _, _ = make_agent(
+        tmp_path,
+        sorter=FakeSorter({"Угу": NOISE, "Привет": REPLY}),
+        sorter_prompt=SORTER_PROMPT,
+        recordings=recordings,
+    )
+    events: list[stt.SpeechEvent | str] = [final("Угу"), final("Привет")]
+    for event in events:
+        assert isinstance(event, stt.SpeechEvent)
+        recordings.heard(
+            event.alternatives[0],
+            rtc.AudioFrame(
+                data=bytes(20),
+                sample_rate=24000,
+                num_channels=1,
+                samples_per_channel=10,
+            ),
+        )
+
+    async def main() -> list[stt.SpeechEvent | str]:
+        return [
+            event
+            async for event in agent._recorded(
+                agent._screen(screened_source(events), lambda: True)
+            )
+        ]
+
+    assert texts(asyncio.run(main())) == ["Привет"]
+    assert [segment.text for segment in recordings.pending] == ["Привет"]
+    recordings.close()
 
 
 def test_stt_keeps_anchored_while_speaking(tmp_path: Path) -> None:

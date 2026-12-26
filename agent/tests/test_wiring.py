@@ -13,8 +13,10 @@ import openai
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from livekit.agents import AgentServer, APIError, function_tool, llm, tts
-from livekit.agents.types import NOT_GIVEN
+from livekit import rtc
+from livekit.agents import AgentServer, APIError, function_tool, llm, stt, tts
+from livekit.agents.types import NOT_GIVEN, NotGivenOr
+from livekit.plugins import openai as livekit_openai
 from livekit.plugins import silero
 
 from voca.app.wiring import (
@@ -22,6 +24,7 @@ from voca.app.wiring import (
     MAX_UNRECOVERABLE_ERRORS,
     PLAIN_READ_TIMEOUT,
     TTS_TEXT_TRANSFORMS,
+    RecordingSTT,
     build_session,
     check_context,
     compaction_limits,
@@ -134,6 +137,12 @@ def test_stt_and_tts_urls() -> None:
             )
             stt_adapter = make_stt(settings, silero.VAD.load(min_silence_duration=0.3))
             assert stt_adapter.wrapped_stt.provider == "127.0.0.1:9"
+            recording = make_stt(
+                settings,
+                silero.VAD.load(min_silence_duration=0.3),
+                heard=lambda s, b: None,
+            )
+            assert recording.wrapped_stt.provider == "127.0.0.1:9"
             with ThreadPoolExecutor(max_workers=1) as executor:
                 adapter = make_tts(settings, executor, lambda text, prepared, ms: None)
                 assert adapter.sample_rate == 24000
@@ -148,6 +157,43 @@ def test_stt_and_tts_urls() -> None:
     asyncio.run(main())
     assert len(bodies) == 1
     assert bodies[0]["voice"] == "clone-perf"
+
+
+def test_recording_stt_reports_buffer(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = stt.SpeechData(language="ru", text="Привет")
+
+    async def recognize(
+        self: livekit_openai.STT,
+        buffer: object,
+        *,
+        language: NotGivenOr[str] = NOT_GIVEN,
+        conn_options: object,
+    ) -> stt.SpeechEvent:
+        return stt.SpeechEvent(
+            type=stt.SpeechEventType.FINAL_TRANSCRIPT, alternatives=[data]
+        )
+
+    monkeypatch.setattr(livekit_openai.STT, "_recognize_impl", recognize)
+    heard: list[tuple[stt.SpeechData, object]] = []
+    frame = rtc.AudioFrame(
+        data=bytes(200), sample_rate=24000, num_channels=1, samples_per_channel=100
+    )
+
+    async def main() -> None:
+        recognizer = RecordingSTT(
+            model="asr",
+            language="ru",
+            base_url="http://127.0.0.1:9/v1",
+            api_key="none",
+            heard=lambda speech, buffer: heard.append((speech, buffer)),
+        )
+        event = await recognizer.recognize(frame)
+        assert event.alternatives[0] is data
+
+    asyncio.run(main())
+    assert len(heard) == 1
+    assert heard[0][0] is data
+    assert heard[0][1] is frame
 
 
 def test_server_options() -> None:

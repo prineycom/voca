@@ -53,6 +53,7 @@ from voca.delegation.service import DelegationService
 from voca.delegation.sqlite import SqliteTaskRepository, TaskStoreError
 from voca.models.control import ModelControl
 from voca.session.model import ArchiveRow
+from voca.session.recordings import open_recordings
 from voca.session.store import SessionRecorder, SessionStore, StoreError
 from voca.telemetry.jsonl import JsonlLog, TurnTracker
 from voca.tools.skills import SkillsTool
@@ -82,6 +83,7 @@ async def entrypoint(ctx: JobContext) -> None:
     await check_context(settings, log)
     store = SessionStore.open(settings.session.path)
     current = store.open_session()
+    recordings = open_recordings(settings.recordings, current.id, log)
     tasks: SqliteTaskRepository | None = None
     try:
         tasks = SqliteTaskRepository.open(settings.delegation.path)
@@ -176,6 +178,7 @@ async def entrypoint(ctx: JobContext) -> None:
         skill_model=skill_model,
         skill_context_items=settings.skills.context_items,
         agents=[(backend.name, backend.description) for backend in backends],
+        recordings=recordings,
     )
     active = ActiveDevice(
         ctx.room,
@@ -232,6 +235,8 @@ async def entrypoint(ctx: JobContext) -> None:
     def on_archive(items: list[llm.ChatItem]) -> None:
         for item in items:
             recorder.add(item.model_dump(mode="json", exclude_none=True))
+            if recordings is not None:
+                recordings.committed(item)
         save()
 
     agent.on_archive = on_archive
@@ -247,11 +252,14 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         executor=executor,
         on_prepared=tracker.on_prepared,
+        heard=recordings.heard if recordings is not None else None,
     )
 
     def on_item(ev: ConversationItemAddedEvent) -> None:
         if isinstance(ev.item, llm.ChatMessage):
             recorder.add(ev.item.model_dump(mode="json", exclude_none=True))
+            if recordings is not None:
+                recordings.committed(ev.item)
 
     def on_tools(ev: FunctionToolsExecutedEvent) -> None:
         for call, output in ev.zipped():
@@ -283,6 +291,8 @@ async def entrypoint(ctx: JobContext) -> None:
     async def shutdown() -> None:
         await agent.stop_delegation()
         await session.aclose()
+        if recordings is not None:
+            recordings.close()
         agent.cancel_compaction()
         keeper.cancel()
         await summarizer.close()
