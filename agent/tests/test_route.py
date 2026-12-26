@@ -8,6 +8,7 @@ from voca.conversation.route import (
     PAIRS,
     PHRASES,
     QUESTION_ASK_PROMPT,
+    STEERED_PHRASE,
     answer_check_prompt,
     answer_last,
     decide,
@@ -86,7 +87,7 @@ def test_task_input_sections_and_pair_limit() -> None:
     ]
     assert lines[3 + 2 * PAIRS :] == [
         "",
-        "Открытые поручения:",
+        "Открытые задачи:",
         "- abc123 — Собери отчёт — running",
     ]
 
@@ -111,6 +112,17 @@ def test_pick_never_repeats_last() -> None:
         assert last != PHRASES[2]
         assert last in PHRASES
     assert FAILED_PHRASE not in PHRASES
+
+
+def test_phrases_talk_not_assign() -> None:
+    assert PHRASES == (
+        "Спросил Hermes, жду ответа.",
+        "Передал Hermes, расскажу, что он ответит.",
+        "Hermes взялся, скажу, когда будет ответ.",
+        "Хорошо, спросил Hermes, сообщу, что он скажет.",
+    )
+    assert FAILED_PHRASE == "Не получилось спросить: Hermes сейчас недоступен."
+    assert STEERED_PHRASE == "Добавил к тому, над чем работает Hermes."
 
 
 def test_answer_check_prompt() -> None:

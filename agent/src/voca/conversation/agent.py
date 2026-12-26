@@ -88,6 +88,7 @@ from voca.conversation.route import (
     FAILED_PHRASE,
     PHRASES,
     QUESTION_UNKNOWN,
+    STEERED_PHRASE,
     answer_check_prompt,
     answer_last,
     decide,
@@ -2413,12 +2414,17 @@ class VocaAgent(Agent):
         key = f"route_{uuid.uuid4().hex}"
         input = task_input(text, self._dialogue(), open_tasks)
         failed = False
+        steered: Task | None = None
         try:
-            await self._send(key, text, input)
+            steered = await self._steer_open(text, None)
+            if steered is None:
+                await self._send(key, text, input)
         except Unavailable:
             failed = True
         if failed:
             phrase = FAILED_PHRASE
+        elif steered is not None:
+            phrase = STEERED_PHRASE
         else:
             phrase = pick(PHRASES, self.route_said)
             self.route_said = phrase
@@ -2428,11 +2434,14 @@ class VocaAgent(Agent):
             logging.getLogger("voca.tasks").warning(
                 "delegation acknowledgement not spoken: %s", key
             )
-        output: dict[str, Any] = (
-            {"id": short_id(key), "error": DELEGATE_UNAVAILABLE}
-            if failed
-            else {"id": short_id(key), "event": "submitted"}
-        )
+        output: dict[str, Any] = {"id": short_id(key), "event": "working"}
+        action = "delegated"
+        if failed:
+            output = {"id": short_id(key), "error": DELEGATE_UNAVAILABLE}
+            action = "failed"
+        elif steered is not None:
+            output = {"id": short_id(steered.tool_call_id), "event": "steered"}
+            action = "steered"
         at = time.time()
         items: list[llm.ChatItem] = [
             new_message,
@@ -2459,7 +2468,7 @@ class VocaAgent(Agent):
             self.on_archive(items)
         self.log.write(
             "routed",
-            action="failed" if failed else "delegated",
+            action=action,
             id=key,
             text=text,
             route_confidence=confidence,

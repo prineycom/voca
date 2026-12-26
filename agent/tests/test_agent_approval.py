@@ -31,6 +31,7 @@ from voca.conversation.approval_stream import (
 )
 from voca.conversation.compaction import Limits
 from voca.conversation.instructions import InstructionLoader
+from voca.conversation.route import STEERED_PHRASE
 from voca.conversation.summarizer import Failure, Summarizer, Summary
 from voca.conversation.verdict import (
     Ask,
@@ -855,8 +856,36 @@ def test_read_with_work_route_goes_to_route(
         await stopped(stand, WORK_TEXT)
         assert stand.agent.stream is None
         assert sorter.asks == ["read"]
-        assert [row["action"] for row in stand.all_rows("routed")] == ["delegated"]
+        [row] = stand.all_rows("routed")
+        assert row["action"] == "delegated"
         assert stand.all_rows("approval_stream") == []
+        call, output = stand.agent.chat_ctx.items[-2:]
+        assert call.type == "function_call" and output.type == "function_call_output"
+        assert call.name == "ask_agent"
+        assert json.loads(call.arguments) == {"text": WORK_TEXT}
+        assert json.loads(output.output) == {"id": row["id"], "event": "working"}
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_route_steers_open_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def main() -> None:
+        work = Sorted("reply", 0.9, 10, route="work", route_confidence=0.9)
+        sorter = FakeSorter({WORK_TEXT: work})
+        stand = Stand(tmp_path, sorter=sorter)
+        stand.agent.route_threshold = 0.4
+        stand.put(Task("t1", "x", TaskStatus.RUNNING, created_at=1, run_id="run_t1"))
+        session = attach(monkeypatch, stand)
+        await stopped(stand, WORK_TEXT)
+        assert stand.backend.steers == [("run_t1", WORK_TEXT)]
+        assert stand.backend.posts == []
+        assert spoken(session) == [STEERED_PHRASE]
+        [row] = stand.all_rows("routed")
+        assert row["action"] == "steered"
+        call, output = stand.agent.chat_ctx.items[-2:]
+        assert call.name == "ask_agent"
+        assert json.loads(output.output) == {"id": "t1", "event": "steered"}
         await stand.agent.stop_delegation()
 
     asyncio.run(main())

@@ -2106,7 +2106,7 @@ def test_route_work_delegates_without_model(
             "Пользователь: Привет",
             "VOCA: Здравствуйте.",
             "",
-            "Открытые поручения:",
+            "Открытые задачи:",
             "- old — Собери отчёт — waiting_approval",
         ]
         assert session.events[0] == ("run", "run_1")
@@ -2120,7 +2120,7 @@ def test_route_work_delegates_without_model(
         assert (call.id, call.call_id, call.name) == (key, key, "ask_agent")
         assert json.loads(call.arguments) == {"text": WORK_TEXT}
         assert (output.id, output.call_id) == (f"{key}_output", key)
-        assert json.loads(output.output) == {"id": key, "event": "submitted"}
+        assert json.loads(output.output) == {"id": key, "event": "working"}
         assert not output.is_error
         assert message.created_at < call.created_at < output.created_at
         assert archived == [message, call, output]
@@ -2371,6 +2371,7 @@ def test_route_phrase_not_repeated(
         stand.backend.created = ["run_1", "run_2"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         stand.backend.runs["run_2"] = [RunState("run_2", TaskStatus.RUNNING)]
+        stand.backend.steer_error = NotSteerable("run_1")
         for _ in range(5):
             assert await route_turn(stand.agent, said(WORK_TEXT))
             assert await route_turn(stand.agent, said(other))

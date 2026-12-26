@@ -10,12 +10,13 @@ Decision = Literal["work", "steer"]
 PAIRS = 3
 SPEAKERS = {"user": "Пользователь", "assistant": "VOCA"}
 PHRASES = (
-    "Взял, передал агенту.",
-    "Поручил, сообщу, когда будет готово.",
-    "Передал Hermes, он уже работает.",
-    "Хорошо, агент взялся, расскажу о результате.",
+    "Спросил Hermes, жду ответа.",
+    "Передал Hermes, расскажу, что он ответит.",
+    "Hermes взялся, скажу, когда будет ответ.",
+    "Хорошо, спросил Hermes, сообщу, что он скажет.",
 )
-FAILED_PHRASE = "Не получилось поручить: Hermes сейчас недоступен."
+FAILED_PHRASE = "Не получилось спросить: Hermes сейчас недоступен."
+STEERED_PHRASE = "Добавил к тому, над чем работает Hermes."
 ANSWER_PHRASE = "Передал ответ."
 QUESTION_UNKNOWN = "Не знаю, Hermes этого не пояснил."
 ANSWER_CHECK_PROMPT = (
@@ -71,7 +72,7 @@ def task_input(
             f"{SPEAKERS[role]}: {content}" for role, content in messages[-2 * PAIRS :]
         ]
     if open_tasks:
-        lines += ["", "Открытые поручения:"]
+        lines += ["", "Открытые задачи:"]
         lines += [f"- {key} — {task} — {status}" for key, task, status in open_tasks]
     return "\n".join(lines)
 
