@@ -9,6 +9,7 @@ import statistics
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +37,7 @@ FALLBACK_FILE = SAMPLES_DIR / "cat_Russian_0.wav"
 FRAME_MS = 20
 SILENT_PEAK = 2000
 PUNCT = re.compile(r"[^\w\s]|_")
+LATIN = re.compile(r"[A-Za-z]")
 
 
 @dataclass
@@ -78,6 +80,46 @@ def load_corpus() -> list[Phrase]:
 def normalize(text: str) -> str:
     text = PUNCT.sub(" ", text.lower().replace("ё", "е"))
     return " ".join(text.split())
+
+
+def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
+    previous = list(range(len(b) + 1))
+    for i, left in enumerate(a, 1):
+        current = [i]
+        for j, right in enumerate(b, 1):
+            current.append(
+                min(
+                    previous[j] + 1,
+                    current[j - 1] + 1,
+                    previous[j - 1] + (left != right),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def error_rate(reference: Sequence[str], hypothesis: Sequence[str]) -> float:
+    if not reference:
+        return 0.0 if not hypothesis else 1.0
+    return edit_distance(reference, hypothesis) / len(reference)
+
+
+def wer(reference: str, hypothesis: str) -> float:
+    return error_rate(normalize(reference).split(), normalize(hypothesis).split())
+
+
+def cer(reference: str, hypothesis: str) -> float:
+    return error_rate(
+        normalize(reference).replace(" ", ""), normalize(hypothesis).replace(" ", "")
+    )
+
+
+def has_question(text: str) -> bool:
+    return "?" in text
+
+
+def has_latin(text: str) -> bool:
+    return LATIN.search(text) is not None
 
 
 def key_found(forms: list[str], text: str) -> bool:
@@ -240,6 +282,9 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
     failed = 0
     complete = 0
     rtfs = []
+    wers = []
+    cers = []
+    times = []
     for phrase in load_corpus():
         path = STT_DIR / f"{phrase.id}.wav"
         if not path.exists():
@@ -256,9 +301,15 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
         missing = [k for k in phrase.keys if k not in found]
         if not missing:
             complete += 1
+        word_rate = wer(phrase.text, result.batch_text)
+        char_rate = cer(phrase.text, result.batch_text)
         rtfs.append(result.rtf)
+        wers.append(word_rate)
+        cers.append(char_rate)
+        times.append(result.batch_time)
         print(
             f"{phrase.id}\tключи {len(found)}/{len(phrase.keys)}\tRTF {result.rtf:.3f}"
+            f"\tWER {word_rate:.3f}\tCER {char_rate:.3f}"
         )
         print(f"  эталон:  {phrase.text}")
         print(f"  батч:    {result.batch_text}")
@@ -274,6 +325,9 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
                 f"{len(found)}/{len(phrase.keys)}",
                 "|".join("/".join(k) for k in missing),
                 f"{result.rtf:.4f}",
+                f"{word_rate:.4f}",
+                f"{char_rate:.4f}",
+                f"{result.batch_time:.3f}",
             ]
         )
     if not rows:
@@ -281,12 +335,26 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
         return 1
     write_tsv(
         out_dir(args.model) / "recordings.tsv",
-        ["id", "reference", "batch", "adapter", "keys", "missing", "rtf"],
+        [
+            "id",
+            "reference",
+            "batch",
+            "adapter",
+            "keys",
+            "missing",
+            "rtf",
+            "wer",
+            "cer",
+            "batch_s",
+        ],
         rows,
     )
+    p95 = statistics.quantiles(times, n=20)[18] if len(times) > 1 else times[0]
     print(
         f"фраз с полным набором ключей {complete}/{len(rows)},"
-        f" RTF медиана {statistics.median(rtfs):.3f}"
+        f" RTF медиана {statistics.median(rtfs):.3f},"
+        f" WER {statistics.mean(wers):.3f}, CER {statistics.mean(cers):.3f},"
+        f" батч p50 {statistics.median(times):.3f} с, p95 {p95:.3f} с"
     )
     return failed
 
