@@ -45,3 +45,25 @@ def test_has_question_and_latin() -> None:
     assert not bench.has_question("Yeah.")
     assert bench.has_question("Готово?")
     assert not bench.has_latin("Готово?")
+
+
+def test_guide_corpora_load() -> None:
+    intonation = bench.load_guide_corpus(bench.CORPUS_INTONATION)
+    noise = bench.load_guide_corpus(bench.CORPUS_NOISE)
+    kinds = [item.kind for item in intonation]
+    assert len(intonation) == 41
+    assert kinds.count("statement") == 18
+    assert kinds.count("intonation") == 18
+    assert kinds.count("wh") == 5
+    assert len(noise) == 15
+    for items in (intonation, noise):
+        assert len({item.id for item in items}) == len(items)
+        assert all(item.kind in bench.HINTS for item in items)
+    texts = {item.id: item.text for item in intonation}
+    for n in range(1, 19):
+        statement = texts[f"{n:02d}s"]
+        question = texts[f"{n:02d}q"]
+        assert bench.normalize(statement) == bench.normalize(question)
+        assert bench.has_question(question)
+        assert not bench.has_question(statement)
+    assert set(bench.SETS) == {"intonation", "noise"}

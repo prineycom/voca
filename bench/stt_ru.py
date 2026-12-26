@@ -31,6 +31,20 @@ from livekit.plugins import silero
 
 STT_DIR = BENCH_DIR / "stt"
 CORPUS = ROOT / "bench" / "corpus" / "stt_ru.tsv"
+CORPUS_INTONATION = ROOT / "bench" / "corpus" / "stt_ru_intonation.tsv"
+CORPUS_NOISE = ROOT / "bench" / "corpus" / "stt_noise.tsv"
+SETS = {
+    "intonation": (CORPUS_INTONATION, STT_DIR / "intonation"),
+    "noise": (CORPUS_NOISE, STT_DIR / "noise"),
+}
+HINTS = {
+    "statement": "скажите как утверждение, ровно",
+    "intonation": "скажите как вопрос, только интонацией",
+    "wh": "скажите как обычный вопрос",
+    "noise": "сделайте звук, не говорите",
+    "backchannel": "скажите это коротко, как в разговоре",
+    "background": "включите и запишите фон, сами молчите",
+}
 MODELS_DIR = Path(os.environ.get("VOCA_MODELS_DIR", Path.home() / "models"))
 SAMPLES_DIR = MODELS_DIR / "audio-cpp" / "samples"
 FALLBACK_FILE = SAMPLES_DIR / "cat_Russian_0.wav"
@@ -45,6 +59,13 @@ class Phrase:
     id: str
     text: str
     keys: list[list[str]]
+
+
+@dataclass
+class GuideItem:
+    id: str
+    text: str
+    kind: str
 
 
 @dataclass
@@ -75,6 +96,14 @@ def load_corpus() -> list[Phrase]:
         id_, text, keys = line.split("\t")
         phrases.append(Phrase(id_, text, [key.split("/") for key in keys.split("|")]))
     return phrases
+
+
+def load_guide_corpus(path: Path) -> list[GuideItem]:
+    items = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        id_, text, kind = line.split("\t")
+        items.append(GuideItem(id_, text, kind))
+    return items
 
 
 def normalize(text: str) -> str:

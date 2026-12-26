@@ -1,0 +1,41 @@
+01s	Это он так ответил.	statement
+01q	Это он так ответил?	intonation
+02s	Задача уже готова.	statement
+02q	Задача уже готова?	intonation
+03s	Ты меня слышишь.	statement
+03q	Ты меня слышишь?	intonation
+04s	Сборка прошла.	statement
+04q	Сборка прошла?	intonation
+05s	Ты отправил письмо.	statement
+05q	Ты отправил письмо?	intonation
+06s	Тесты зелёные.	statement
+06q	Тесты зелёные?	intonation
+07s	Можно запускать.	statement
+07q	Можно запускать?	intonation
+08s	Это последняя версия.	statement
+08q	Это последняя версия?	intonation
+09s	Он уже закончил.	statement
+09q	Он уже закончил?	intonation
+10s	Встреча в пятницу.	statement
+10q	Встреча в пятницу?	intonation
+11s	Ты это сохранил.	statement
+11q	Ты это сохранил?	intonation
+12s	Сервер упал.	statement
+12q	Сервер упал?	intonation
+13s	Отчёт пришёл.	statement
+13q	Отчёт пришёл?	intonation
+14s	Всё работает.	statement
+14q	Всё работает?	intonation
+15s	Мы это уже обсуждали.	statement
+15q	Мы это уже обсуждали?	intonation
+16s	Ты запустил агента.	statement
+16q	Ты запустил агента?	intonation
+17s	Выкладка на завтра.	statement
+17q	Выкладка на завтра?	intonation
+18s	Это нужно сделать сегодня.	statement
+18q	Это нужно сделать сегодня?	intonation
+c1	Когда будет готов отчёт?	wh
+c2	Почему упала сборка?	wh
+c3	Что он ответил?	wh
+c4	Где лежит последняя версия?	wh
+c5	Сколько осталось задач?	wh
