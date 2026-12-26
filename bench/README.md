@@ -257,7 +257,8 @@ Scripts:
   recordings when present: non-empty text and Latin letters). The models are
   compared on the CPU bench server `bench/server-gigaam.json` on `:8087`
   (`parakeet`, the stand's q8_0 file; `gigaam-e2e-rnnt` and `gigaam-e2e-ctc`,
-  GigaAM v3 f16), beside the stand:
+  GigaAM v3 f16), beside the stand. Render and start it from bash, since
+  `scripts/env.sh` needs `BASH_SOURCE`:
 
   ```sh
   . scripts/env.sh
