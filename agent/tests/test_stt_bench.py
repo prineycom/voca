@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -67,3 +68,27 @@ def test_guide_corpora_load() -> None:
         assert bench.has_question(question)
         assert not bench.has_question(statement)
     assert set(bench.SETS) == {"intonation", "noise"}
+
+
+def test_first_missing_resumes(tmp_path: Path) -> None:
+    items = bench.load_guide_corpus(bench.CORPUS_INTONATION)
+    assert bench.first_missing(items, tmp_path) == 0
+    for item in items[:2]:
+        (tmp_path / f"{item.id}.wav").write_bytes(b"x")
+    assert bench.first_missing(items, tmp_path) == 2
+    for item in items:
+        (tmp_path / f"{item.id}.wav").write_bytes(b"x")
+    assert bench.first_missing(items, tmp_path) == len(items)
+
+
+def test_write_sha256_matches_sha256sum_format(tmp_path: Path) -> None:
+    (tmp_path / "b.wav").write_bytes(b"second")
+    (tmp_path / "a.wav").write_bytes(b"first")
+    (tmp_path / "notes.txt").write_text("skip")
+    path = bench.write_sha256(tmp_path)
+    assert path == tmp_path / "recordings.sha256"
+    expected = "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+        for name, data in [("a.wav", b"first"), ("b.wav", b"second")]
+    )
+    assert path.read_text() == expected

@@ -2,6 +2,7 @@ import argparse
 import array
 import asyncio
 import csv
+import hashlib
 import os
 import re
 import signal
@@ -461,6 +462,70 @@ def cmd_record(args: argparse.Namespace) -> int:
     return 0
 
 
+def first_missing(items: list[GuideItem], directory: Path) -> int:
+    for index, item in enumerate(items):
+        if not (directory / f"{item.id}.wav").exists():
+            return index
+    return len(items)
+
+
+def write_sha256(directory: Path) -> Path:
+    path = directory / "recordings.sha256"
+    lines = [
+        f"{hashlib.sha256(wav.read_bytes()).hexdigest()}  {wav.name}\n"
+        for wav in sorted(directory.glob("*.wav"))
+    ]
+    path.write_text("".join(lines))
+    return path
+
+
+def play(path: Path) -> None:
+    subprocess.run(["pw-play", str(path)], check=False)
+
+
+def guide_item(path: Path, target: str | None) -> str:
+    answer = read_answer("  Enter — начать, s — пропустить, q — выйти ")
+    if answer in ("q", "s"):
+        return answer
+    record_one(path, target)
+    while True:
+        again = read_answer(
+            "  Enter — дальше, p — прослушать, r — перезаписать, q — выйти "
+        )
+        if again == "q":
+            return "q"
+        if again == "p":
+            play(path)
+        elif again == "r":
+            record_one(path, target)
+        else:
+            return ""
+
+
+def cmd_guide(args: argparse.Namespace) -> int:
+    corpus, directory = SETS[args.set]
+    directory.mkdir(parents=True, exist_ok=True)
+    items = load_guide_corpus(corpus)
+    skipped = 0
+    for index in range(first_missing(items, directory), len(items)):
+        item = items[index]
+        path = directory / f"{item.id}.wav"
+        if path.exists():
+            continue
+        print(f"\nШаг {index + 1} из {len(items)} · {item.kind}")
+        print(f"  {item.text}")
+        print(f"  {HINTS[item.kind]}")
+        answer = guide_item(path, args.target)
+        if answer == "q":
+            break
+        if answer == "s":
+            skipped += 1
+    sums = write_sha256(directory)
+    recorded = sum((directory / f"{item.id}.wav").exists() for item in items)
+    print(f"записано {recorded} из {len(items)}, пропущено {skipped}; {sums}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="G1: русский STT через audiocpp_server"
@@ -472,6 +537,9 @@ def main() -> int:
     record = sub.add_parser("record")
     record.add_argument("--from", dest="start")
     record.add_argument("--target")
+    guide = sub.add_parser("guide")
+    guide.add_argument("--set", required=True, choices=sorted(SETS))
+    guide.add_argument("--target")
     sub.add_parser("recordings")
     rtf5 = sub.add_parser("rtf5")
     rtf5.add_argument("--file", type=Path)
@@ -479,6 +547,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.command == "record":
         return cmd_record(args)
+    if args.command == "guide":
+        return cmd_guide(args)
     health(args.base_url)
     commands = {"samples": cmd_samples, "recordings": cmd_recordings, "rtf5": cmd_rtf5}
     try:
