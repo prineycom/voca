@@ -628,8 +628,8 @@ def test_models_rejected(
 def test_activation_defaults() -> None:
     activation = Settings().activation
     assert activation.enabled is False
-    assert activation.names == ["джарвис", "jarvis"]
-    assert activation.words() == frozenset({"джарвис", "jarvis"})
+    assert activation.names == ["приней", "priney", "приня"]
+    assert activation.words() == frozenset({"приней", "priney", "приня"})
     assert activation.stop_words() == frozenset(
         {
             ("отбой",),

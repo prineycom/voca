@@ -471,7 +471,7 @@ class ActivationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
-    names: list[str] = ["джарвис", "jarvis"]
+    names: list[str] = ["приней", "priney", "приня"]
     call_threshold: float = Field(default=0.7, ge=0, le=1)
     stop_phrases: list[str] = [
         "отбой",
