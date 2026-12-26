@@ -244,7 +244,12 @@ Scripts:
   run), `record
   [--from ID] [--target NODE]` (for a person: records `bench/corpus/stt_ru.tsv`
   with `pw-record`), `recordings` (G1 on those recordings, key words checked),
-  `rtf5 [--file PATH] [--repeat 5]` (RTF on a 5 s segment).
+  `rtf5 [--file PATH] [--repeat 5]` (RTF on a 5 s segment), `utterances
+  [--model asr] [--path ~/.voca/recordings]` (the user utterances the agent
+  saved, through the chosen model; the table
+  `.local/bench/stt/utterances/<model>/utterances.tsv` with `item`, `saved` —
+  the STT segments' text, `new` and `seconds`; no `/health` check; rows without
+  a file are skipped).
 - `tts_ru.py` (VOCA-5) — G2 and «TTS pcm/sample rate»: `check`, `render` (30
   phrases × the variants `default` and `ru`), `listen [--from NN]` (for a
   person: plays both variants and records the answers), `soak --variant

@@ -2,6 +2,7 @@ import argparse
 import array
 import asyncio
 import csv
+import json
 import os
 import re
 import signal
@@ -16,6 +17,7 @@ from audio_stand import (
     AUDIO_URL,
     BENCH_DIR,
     ROOT,
+    STT_MODEL,
     health,
     make_stt,
     read_answer,
@@ -112,12 +114,14 @@ def silence(sample_rate: int, seconds: float) -> rtc.AudioFrame:
     )
 
 
-async def recognize_batch(base_url: str, frame: rtc.AudioFrame) -> tuple[str, float]:
-    model = make_stt(base_url)
+async def recognize_batch(
+    base_url: str, frame: rtc.AudioFrame, model: str = STT_MODEL
+) -> tuple[str, float]:
+    recognizer = make_stt(base_url, model)
     start = time.perf_counter()
-    event = await model.recognize(frame)
+    event = await recognizer.recognize(frame)
     elapsed = time.perf_counter() - start
-    await model.aclose()
+    await recognizer.aclose()
     return event.alternatives[0].text if event.alternatives else "", elapsed
 
 
@@ -284,6 +288,44 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
     return failed
 
 
+async def cmd_utterances(args: argparse.Namespace) -> int:
+    root = args.path.expanduser()
+    index = root / "index.jsonl"
+    if not index.is_file():
+        print(f"нет списка записей {index}")
+        return 1
+    rows = []
+    matched = 0
+    missing = 0
+    for line in index.read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        item = f"{entry['session_id']}/{entry['item_id']}"
+        path = root / f"{item}.wav"
+        if not path.is_file():
+            missing += 1
+            continue
+        try:
+            text, _ = await recognize_batch(args.base_url, read_wav(path), args.model)
+        except (APIError, RuntimeError) as exc:
+            print(f"{item}: ошибка {exc!r}")
+            return 1
+        before = " ".join(segment["text"] for segment in entry["segments"])
+        if normalize(before) == normalize(text):
+            matched += 1
+        print(f"{item}\n  было:  {before}\n  стало: {text}")
+        rows.append([item, before, text, str(entry["seconds"])])
+    if not rows:
+        print(f"нет записей с файлами в {root}")
+        return 1
+    write_tsv(
+        STT_DIR / "utterances" / args.model.replace("/", "_") / "utterances.tsv",
+        ["item", "saved", "new", "seconds"],
+        rows,
+    )
+    print(f"записей {len(rows)}, совпало {matched}, без файла {missing}")
+    return 0
+
+
 def rtf5_file(explicit: Path | None) -> Path:
     if explicit is not None:
         return explicit
@@ -357,7 +399,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     return 0
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="G1: русский STT через audiocpp_server"
     )
@@ -371,11 +413,24 @@ def main() -> int:
     rtf5 = sub.add_parser("rtf5")
     rtf5.add_argument("--file", type=Path)
     rtf5.add_argument("--repeat", type=int, default=5)
-    args = parser.parse_args()
+    utterances = sub.add_parser("utterances")
+    utterances.add_argument("--model", default=STT_MODEL)
+    utterances.add_argument("--path", type=Path, default=Path("~/.voca/recordings"))
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
     if args.command == "record":
         return cmd_record(args)
-    health(args.base_url)
-    commands = {"samples": cmd_samples, "recordings": cmd_recordings, "rtf5": cmd_rtf5}
+    if args.command != "utterances":
+        health(args.base_url)
+    commands = {
+        "samples": cmd_samples,
+        "recordings": cmd_recordings,
+        "rtf5": cmd_rtf5,
+        "utterances": cmd_utterances,
+    }
     try:
         return asyncio.run(commands[args.command](args))
     except (APIError, RuntimeError) as exc:

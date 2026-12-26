@@ -147,6 +147,7 @@ from voca.delegation.ports import (
 from voca.delegation.service import DelegationService
 from voca.delegation.sse import now_of, step_view
 from voca.models.model import NAMES, ModelError, Models, UnknownModel, resolve, view
+from voca.session.recordings import Recordings
 from voca.speech.calls import TextCall, finish_calls, scan_calls
 from voca.speech.ids import cut_ids, finish_ids
 from voca.speech.markup import scan
@@ -584,6 +585,7 @@ class VocaAgent(Agent):
         skill_model: Summarizer | None = None,
         skill_context_items: int = 20,
         agents: Sequence[tuple[str, str]] = (),
+        recordings: Recordings | None = None,
     ) -> None:
         assert sorter is None or sorter_prompt is not None
         memory = read_memory(memory_path) if memory_path is not None else None
@@ -623,6 +625,7 @@ class VocaAgent(Agent):
                 many if tool.id == "delegate" else tool for tool in self._tools
             ]
             self._chat_ctx = self._chat_ctx.copy(tools=self._tools)
+        self.recordings = recordings
         self.loader = loader
         self.current = instructions
         self.skipped = instructions.skipped
@@ -1748,6 +1751,19 @@ class VocaAgent(Agent):
             self.passed.append((text, result, ask))
             yield event
 
+    async def _recorded(
+        self, events: AsyncIterable[stt.SpeechEvent | str]
+    ) -> AsyncGenerator[stt.SpeechEvent | str]:
+        async for event in events:
+            if (
+                self.recordings is not None
+                and isinstance(event, stt.SpeechEvent)
+                and event.type == stt.SpeechEventType.FINAL_TRANSCRIPT
+                and event.alternatives
+            ):
+                self.recordings.passed(event.alternatives[0])
+            yield event
+
     def _drop_final(self) -> None:
         self.final_at = self.clock()
         self.user_changed.set()
@@ -1854,15 +1870,19 @@ class VocaAgent(Agent):
     async def stt_node(
         self, audio: AsyncIterable[rtc.AudioFrame], model_settings: ModelSettings
     ) -> AsyncGenerator[stt.SpeechEvent | str]:
-        async for event in self._screen(
-            self._wait_step(Agent.default.stt_node(self, audio, model_settings)),
-            lambda: talking(self.session, self.voiced),
+        async for event in self._recorded(
+            self._screen(
+                self._wait_step(Agent.default.stt_node(self, audio, model_settings)),
+                lambda: talking(self.session, self.voiced),
+            )
         ):
             yield event
 
     async def on_user_turn_completed(
         self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage
     ) -> None:
+        if self.recordings is not None:
+            self.recordings.start_turn(new_message.text_content or "")
         if self._leave_command(new_message.text_content or ""):
             await self._leave(self.session)
         if self.models is not None and not self.models.running("llm"):

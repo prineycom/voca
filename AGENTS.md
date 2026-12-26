@@ -201,6 +201,9 @@ a section) are no longer read.
   agent speaks about waiting results and failures; at the end of the agent's
   answer it speaks at once).
 - `[session]` — the session history file and how much of it a client gets.
+- `[recordings]` — `enabled` (true), `path` (`~/.voca/recordings`, env
+  `VOCA_RECORDINGS__PATH`) and `max_mb` (2048): the audio of the answered user
+  utterances («Utterance recordings»).
 - `[memory]` — the memory file `path`, `every_turns` (10: user turns between extraction runs; 0 — off) and `max_chars` (2200: the hard limit of the file).
 - `[memory.model]` — the memory model.
 - `[skills]` — `max_description_chars` (200) and `max_body_chars` (4000): a
@@ -719,6 +722,44 @@ classes come from `livekit-api` in the `agent/` environment.
   gives exit code 2, and no file is created.
 - The file is the only copy of the history; its backup is E5 (the `~/.voca/`
   directory).
+
+## Utterance recordings
+
+- The files contain the user's voice. They stay on this machine only, and
+  `scripts/backup.sh` does not copy them; `[recordings].enabled = false` turns
+  the recording off.
+- What is written: the audio of each user utterance that reached the session
+  history — a model reply queued (an interrupted reply counts), a task handed
+  to Hermes, an answer to a Hermes question, an explanation. The audio is
+  exactly what went to STT: the same VAD segments, PCM16 mono, the room's
+  input rate, no resampling; the segments of one turn are joined into one file.
+- What is not written: noise and segments dropped by the sorter or by waiting
+  for the name, turns stopped before the model (`Отключись`, a stop phrase and
+  `Жду обращения.`, the sleeping model, the approval stream, the notice
+  stream), the audio of a glued fragment from an earlier turn, the agent's
+  own voice.
+- Layout under `[recordings].path` (default `~/.voca/recordings`, env
+  `VOCA_RECORDINGS__PATH`): `<session_id>/<item_id>.wav` per utterance and
+  `index.jsonl`, one JSON row per recording with `session_id`, `item_id` (the
+  history message, `UNIQUE (session_id, item_id)` in `sessions.sqlite3`),
+  `at`, `text` (the message text, a glued fragment included), `segments`
+  (`text` and `seconds` of each STT segment), `sample_rate` and `seconds`. The
+  directories get 0700 and the files 0600.
+- Linking: the turn keeps its text and segments; the user message that
+  reaches the history and whose text ends with that text gets the recording.
+  With preemptive generation the history holds another message object with
+  the same text, so the link is by text, not by object. The next turn drops
+  an unlinked one.
+- Limit: after each write, when the wav files together exceed `max_mb`
+  (2048), the oldest by modification time are deleted, never the file just
+  written; emptied session directories go too. `index.jsonl` is never cut; a
+  row without its file stays.
+- A single writer thread writes the file, the row and the pruning; the
+  conversation thread only joins the segments. A failed write gives a
+  `recording_failed` line (`error`, `item_id`; no utterance text) and the
+  conversation goes on.
+- `bench/stt_ru.py utterances --model <model>` runs the saved utterances
+  through another STT model (bench/README.md).
 
 ## Context compaction
 

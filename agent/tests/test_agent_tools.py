@@ -1,11 +1,13 @@
 import asyncio
 import json
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from livekit.agents import StopResponse, ToolError
+from livekit import rtc
+from livekit.agents import StopResponse, ToolError, llm, stt
 from livekit.agents.voice import AgentSession
 
 from tests.test_agent_approval import (
@@ -49,6 +51,8 @@ from voca.delegation.danger import Danger
 from voca.delegation.events import Event, EventKind, EventState, arrival
 from voca.delegation.model import Task, TaskStatus
 from voca.delegation.ports import RunState, Step
+from voca.session.recordings import Recordings
+from voca.telemetry.jsonl import JsonlLog
 
 
 def running(key: str, created_at: float = 1.0) -> Task:
@@ -750,6 +754,51 @@ def test_leave_command(
         await until(lambda: browser.calls == ["leave"])
 
     asyncio.run(main())
+
+
+def test_leave_turn_not_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def segment(text: str, value: int) -> rtc.AudioFrame:
+        audio = rtc.AudioFrame(
+            data=value.to_bytes(2, "little") * 10,
+            sample_rate=24000,
+            num_channels=1,
+            samples_per_channel=10,
+        )
+        data = stt.SpeechData(language="ru", text=text)
+        recs.heard(data, audio)
+        recs.passed(data)
+        return audio
+
+    async def main() -> None:
+        segment("Отключись", 1)
+        stand = Stand(
+            tmp_path,
+            browser=FakeBrowser(),
+            agent_kwargs={"names": frozenset({"вока"}), "recordings": recs},
+        )
+        fake = FakeSession()
+        monkeypatch.setattr(VocaAgent, "session", property(lambda self: fake))
+        with pytest.raises(StopResponse):
+            await turn(stand, "Отключись")
+        assert recs.pending == []
+        assert recs.turn is not None
+        assert recs.turn.text == "Отключись"
+        assert list(root.glob("*/*.wav")) == []
+        segment("Привет", 2)
+        recs.start_turn("Привет")
+        message = llm.ChatMessage(role="user", content=["Привет"])
+        recs.committed(message)
+        recs.close()
+        await settle()
+
+    root = tmp_path / "r"
+    recs = Recordings(root, 1 << 30, "s", JsonlLog(tmp_path / "rec.jsonl", session="t"))
+    asyncio.run(main())
+    [path] = root.glob("*/*.wav")
+    with wave.open(str(path), "rb") as wav:
+        assert wav.readframes(wav.getnframes()) == (2).to_bytes(2, "little") * 10
 
 
 @pytest.mark.parametrize(

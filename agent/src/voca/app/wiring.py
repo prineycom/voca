@@ -17,7 +17,7 @@ from livekit.agents import (
     utils,
     vad,
 )
-from livekit.agents.types import NotGivenOr
+from livekit.agents.types import NOT_GIVEN, NotGivenOr
 from livekit.agents.utils import is_given
 from livekit.agents.voice import AgentSession, SessionConnectOptions
 from livekit.agents.voice.transcription.text_transforms import TextTransforms
@@ -142,13 +142,49 @@ class PreparedStream(tts.ChunkedStream):
         output_emitter.flush()
 
 
-def make_stt(settings: Settings, vad: vad.VAD) -> stt.StreamAdapter:
-    return stt.StreamAdapter(
-        stt=openai.STT(
+class RecordingSTT(openai.STT):
+    def __init__(
+        self,
+        *,
+        heard: Callable[[stt.SpeechData, utils.AudioBuffer], None],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self.heard = heard
+
+    async def _recognize_impl(
+        self,
+        buffer: utils.AudioBuffer,
+        *,
+        language: NotGivenOr[str | list[str]] = NOT_GIVEN,
+        conn_options: APIConnectOptions,
+    ) -> stt.SpeechEvent:
+        event = await super()._recognize_impl(
+            buffer, language=language, conn_options=conn_options
+        )
+        if event.alternatives:
+            self.heard(event.alternatives[0], buffer)
+        return event
+
+
+def make_stt(
+    settings: Settings,
+    vad: vad.VAD,
+    heard: Callable[[stt.SpeechData, utils.AudioBuffer], None] | None = None,
+) -> stt.StreamAdapter:
+    if heard is None:
+        recognizer = openai.STT(
             model="asr", language="ru", base_url=settings.audio_url, api_key="none"
-        ),
-        vad=vad,
-    )
+        )
+    else:
+        recognizer = RecordingSTT(
+            model="asr",
+            language="ru",
+            base_url=settings.audio_url,
+            api_key="none",
+            heard=heard,
+        )
+    return stt.StreamAdapter(stt=recognizer, vad=vad)
 
 
 LLM_CONN_OPTIONS = APIConnectOptions(max_retry=1, timeout=5.0)
@@ -406,10 +442,11 @@ def build_session(
     vad: vad.VAD,
     executor: concurrent.futures.Executor,
     on_prepared: OnPrepared,
+    heard: Callable[[stt.SpeechData, utils.AudioBuffer], None] | None = None,
 ) -> AgentSession[None]:
     return AgentSession(
         vad=vad,
-        stt=make_stt(settings, vad),
+        stt=make_stt(settings, vad, heard),
         llm=make_llm(settings),
         tts=make_tts(settings, executor, on_prepared),
         tts_text_transforms=TTS_TEXT_TRANSFORMS,

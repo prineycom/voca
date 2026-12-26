@@ -315,6 +315,19 @@ class SessionConfig(BaseModel):
         return value.expanduser()
 
 
+class RecordingsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    path: Path = Field(default=Path("~/.voca/recordings"), validate_default=True)
+    max_mb: int = Field(default=2048, ge=1)
+
+    @field_validator("path")
+    @classmethod
+    def expand_path(cls, value: Path) -> Path:
+        return value.expanduser()
+
+
 class MemoryModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -563,6 +576,7 @@ class Settings(BaseSettings):
     model: ModelConfig = Field(default_factory=ModelConfig)
     agent: AgentConfig = Field(default_factory=AgentConfig)
     session: SessionConfig = Field(default_factory=SessionConfig)
+    recordings: RecordingsConfig = Field(default_factory=RecordingsConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     skills: SkillsConfig = Field(default_factory=SkillsConfig)
     compression: CompressionConfig = Field(default_factory=CompressionConfig)
