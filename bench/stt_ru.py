@@ -389,6 +389,88 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
     return failed
 
 
+def question_summary(rows: list[list[str]]) -> dict[str, tuple[int, int]]:
+    summary: dict[str, tuple[int, int]] = {}
+    for row in rows:
+        kind = row[1]
+        for side, text in (("batch", row[3]), ("adapter", row[4])):
+            key = f"{kind}_{side}"
+            marked, total = summary.get(key, (0, 0))
+            summary[key] = (marked + has_question(text), total + 1)
+    return summary
+
+
+async def cmd_intonation(args: argparse.Namespace) -> int:
+    corpus, directory = SETS["intonation"]
+    vad = load_vad()
+    rows = []
+    failed = 0
+    for item in load_guide_corpus(corpus):
+        path = directory / f"{item.id}.wav"
+        if not path.exists():
+            continue
+        try:
+            result = await run_both(args.base_url, path, vad, args.model)
+        except (APIError, RuntimeError) as exc:
+            print(f"{item.id}: ошибка {exc!r}")
+            failed = 1
+            continue
+        if not result.batch_text.strip():
+            failed = 1
+        q_batch = has_question(result.batch_text)
+        q_adapter = has_question(result.adapter_text)
+        word_rate = wer(item.text, result.batch_text)
+        print(
+            f"{item.id}\t{item.kind}\t«?» батч {'да' if q_batch else 'нет'},"
+            f" адаптер {'да' if q_adapter else 'нет'}\tWER {word_rate:.3f}"
+        )
+        print(f"  эталон:  {item.text}")
+        print(f"  батч:    {result.batch_text}")
+        print(f"  адаптер: {result.adapter_text}")
+        rows.append(
+            [
+                item.id,
+                item.kind,
+                item.text,
+                result.batch_text,
+                result.adapter_text,
+                str(int(q_batch)),
+                str(int(q_adapter)),
+                f"{word_rate:.4f}",
+                f"{result.batch_time:.3f}",
+            ]
+        )
+    if not rows:
+        print(f"нет записей {directory}/<id>.wav: stt_ru.py guide --set intonation")
+        return 1
+    write_tsv(
+        out_dir(args.model) / "intonation.tsv",
+        [
+            "id",
+            "kind",
+            "reference",
+            "batch",
+            "adapter",
+            "q_batch",
+            "q_adapter",
+            "wer",
+            "batch_s",
+        ],
+        rows,
+    )
+    summary = question_summary(rows)
+    labels = {
+        "intonation": "«?» на вопросах по интонации",
+        "statement": "лишний «?» на утверждениях",
+        "wh": "«?» на контрольных",
+    }
+    for kind, label in labels.items():
+        batch = summary.get(f"{kind}_batch", (0, 0))
+        adapter = summary.get(f"{kind}_adapter", (0, 0))
+        print(f"{label}: батч {batch[0]}/{batch[1]}, адаптер {adapter[0]}/{adapter[1]}")
+    return failed
+
+
 def rtf5_file(explicit: Path | None) -> Path:
     if explicit is not None:
         return explicit
@@ -541,6 +623,7 @@ def main() -> int:
     guide.add_argument("--set", required=True, choices=sorted(SETS))
     guide.add_argument("--target")
     sub.add_parser("recordings")
+    sub.add_parser("intonation")
     rtf5 = sub.add_parser("rtf5")
     rtf5.add_argument("--file", type=Path)
     rtf5.add_argument("--repeat", type=int, default=5)
@@ -550,7 +633,12 @@ def main() -> int:
     if args.command == "guide":
         return cmd_guide(args)
     health(args.base_url)
-    commands = {"samples": cmd_samples, "recordings": cmd_recordings, "rtf5": cmd_rtf5}
+    commands = {
+        "samples": cmd_samples,
+        "recordings": cmd_recordings,
+        "intonation": cmd_intonation,
+        "rtf5": cmd_rtf5,
+    }
     try:
         return asyncio.run(commands[args.command](args))
     except (APIError, RuntimeError) as exc:

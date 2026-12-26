@@ -92,3 +92,19 @@ def test_write_sha256_matches_sha256sum_format(tmp_path: Path) -> None:
         for name, data in [("a.wav", b"first"), ("b.wav", b"second")]
     )
     assert path.read_text() == expected
+
+
+def test_question_summary() -> None:
+    rows = [
+        ["01s", "statement", "Сервер упал.", "Сервер упал?", "Сервер упал."],
+        ["01q", "intonation", "Сервер упал?", "Сервер упал.", "Сервер упал?"],
+        ["c1", "wh", "Почему упала сборка?", "Почему упала сборка?", ""],
+    ]
+    assert bench.question_summary(rows) == {
+        "statement_batch": (1, 1),
+        "statement_adapter": (0, 1),
+        "intonation_batch": (0, 1),
+        "intonation_adapter": (1, 1),
+        "wh_batch": (1, 1),
+        "wh_adapter": (0, 1),
+    }
