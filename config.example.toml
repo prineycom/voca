@@ -158,7 +158,7 @@ load_words = ["загрузи", "загрузить", "загрузись", "п�
 enabled = false
 # Single words; the agent is addressed by one of them (lowercase, ё as е); a word one letter away from a name
 # of four letters or more counts too; an empty list is refused.
-names = ["джарвис", "jarvis"]
+names = ["приней", "priney", "приня"]
 # The decision model's call confidence at or above this wakes the agent (bench/report_decision.md, VOCA-82).
 call_threshold = 0.7
 # Commands: in the conversation a reply whose words without the name equal one of these, or whose every clause
