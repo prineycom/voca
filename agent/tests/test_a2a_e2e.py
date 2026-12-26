@@ -70,7 +70,7 @@ def service_of(
     tmp_path: Path, url: str, token: str = "k"
 ) -> tuple[DelegationService, SqliteTaskRepository, A2ABackend]:
     repo = SqliteTaskRepository.open(tmp_path / "tasks.sqlite3")
-    backend = A2ABackend("hermes", url, token)
+    backend = A2ABackend("hermes", url, token, context="voca-hermes")
     service = DelegationService(repo, backend, run_timeout=60, sleep=tick)
     return service, repo, backend
 

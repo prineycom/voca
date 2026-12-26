@@ -187,11 +187,13 @@ class A2ABackend:
         url: str,
         token: str,
         *,
+        context: str,
         description: str = "",
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.name = name
         self.url = url
+        self.context = context
         self.description = description
         self.client = httpx.AsyncClient(
             headers={
@@ -230,7 +232,7 @@ class A2ABackend:
         params = {
             "message": {
                 "messageId": key,
-                "contextId": key,
+                "contextId": self.context,
                 "role": "ROLE_USER",
                 "parts": [{"text": text}],
             },
@@ -479,7 +481,12 @@ async def connect(
             continue
         backends.append(
             A2ABackend(
-                agent.name, url, token, description=description, transport=transport
+                agent.name,
+                url,
+                token,
+                description=description,
+                context=agent.context_id(),
+                transport=transport,
             )
         )
     return backends

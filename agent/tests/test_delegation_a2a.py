@@ -30,7 +30,9 @@ def backend(handler: Handler) -> tuple[A2ABackend, list[httpx.Request]]:
         requests.append(request)
         return handler(request)
 
-    client = A2ABackend("hermes", URL, "k", transport=httpx.MockTransport(record))
+    client = A2ABackend(
+        "hermes", URL, "k", context="voca-hermes", transport=httpx.MockTransport(record)
+    )
     return client, requests
 
 
@@ -114,12 +116,28 @@ def test_create_run_request() -> None:
     assert body["params"] == {
         "message": {
             "messageId": "key-1",
-            "contextId": "key-1",
+            "contextId": "voca-hermes",
             "role": "ROLE_USER",
             "parts": [{"text": "сделай"}],
         },
         "configuration": {"returnImmediately": True},
     }
+
+
+def test_create_run_same_context() -> None:
+    client, requests = backend(
+        result({"task": {"id": "run_1", "status": {"state": "TASK_STATE_SUBMITTED"}}})
+    )
+
+    async def main() -> None:
+        await client.create_run("k1", "раз")
+        await client.create_run("k2", "два")
+        await client.aclose()
+
+    asyncio.run(main())
+    messages = [sent(request)["params"]["message"] for request in requests]
+    assert [m["contextId"] for m in messages] == ["voca-hermes", "voca-hermes"]
+    assert [m["messageId"] for m in messages] == ["k1", "k2"]
 
 
 @pytest.mark.parametrize(
@@ -567,6 +585,30 @@ CARD = {
 
 def agent(name: str, card: str, url: str = "", token: str = "KEY") -> DelegationAgent:
     return DelegationAgent(name=name, card_url=card, token_env=token, url=url)
+
+
+@pytest.mark.parametrize(("context", "expected"), [("", "voca-hermes"), ("c1", "c1")])
+def test_connect_context(context: str, expected: str) -> None:
+    async def main() -> list[A2ABackend]:
+        backends = await connect(
+            [
+                DelegationAgent(
+                    name="hermes",
+                    card_url="https://h.example/.well-known/agent-card.json",
+                    token_env="VOCA_HERMES_KEY",
+                    url=URL,
+                    context=context,
+                )
+            ],
+            {"VOCA_HERMES_KEY": "k"},
+            transport=httpx.MockTransport(lambda _: httpx.Response(500)),
+        )
+        for item in backends:
+            await item.aclose()
+        return backends
+
+    (only,) = asyncio.run(main())
+    assert only.context == expected
 
 
 def test_connect(caplog: pytest.LogCaptureFixture) -> None:
