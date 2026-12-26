@@ -123,17 +123,19 @@ def context(call_id: str) -> RunContext[Any]:
 def test_delegate_tool_without_service(tmp_path: Path) -> None:
     agent = make_agent(tmp_path)
     tools = [tool for tool in agent.tools if isinstance(tool, llm.FunctionTool)]
-    tool = next(tool for tool in tools if tool.id == "delegate")
+    tool = next(tool for tool in tools if tool.id == "ask_agent")
     schema = llm.utils.build_legacy_openai_schema(tool)
-    assert list(schema["function"]["parameters"]["properties"]) == ["task"]
+    assert list(schema["function"]["parameters"]["properties"]) == ["text"]
     with pytest.raises(ToolError, match="Делегирование сейчас недоступно"):
-        asyncio.run(agent.delegate(context("call-1"), "x"))
+        asyncio.run(agent.ask_agent(context("call-1"), "x"))
 
 
 class StubService:
     def __init__(self) -> None:
         self.keys: list[str] = []
         self.never = asyncio.Event()
+        self.repo = self
+        self.tasks: dict[str, Task] = {}
 
     async def delegate(
         self,
@@ -143,7 +145,15 @@ class StubService:
         agent: str | None = None,
     ) -> Task:
         self.keys.append(key)
-        return Task(key, text, TaskStatus.RUNNING, created_at=0.0, run_id="run_1")
+        task = Task(key, text, TaskStatus.RUNNING, created_at=0.0, run_id="run_1")
+        self.tasks[key] = task
+        return task
+
+    async def open_run(self, agent: str | None) -> Task | None:
+        return None
+
+    async def get(self, key: str) -> Task | None:
+        return self.tasks.get(key)
 
     async def watch(self, key: str) -> Task:
         await self.never.wait()
@@ -158,13 +168,13 @@ def test_delegate_tool_accepts(tmp_path: Path) -> None:
     agent = make_agent(tmp_path, delegation=service)
 
     async def main() -> str:
-        reply = await agent.delegate(context("call-1"), "x")
+        reply = await agent.ask_agent(context("call-1"), "x")
         assert service.keys == ["call-1"]
         assert len(agent.background) == 2
         await agent.stop_delegation()
         return str(reply.output)
 
-    assert json.loads(asyncio.run(main())) == {"id": "call-1", "event": "submitted"}
+    assert json.loads(asyncio.run(main())) == {"id": "call-1", "event": "working"}
 
 
 def user_ctx(*texts: str) -> llm.ChatContext:
@@ -386,7 +396,7 @@ def test_agent_takes_own_tools(tmp_path: Path) -> None:
     names = {tool.id for tool in agent.tools if isinstance(tool, llm.FunctionTool)}
     assert names == {
         "get_time",
-        "delegate",
+        "ask_agent",
         "list_tasks",
         "task_status",
         "list_notifications",

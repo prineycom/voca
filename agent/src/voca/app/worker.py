@@ -157,6 +157,7 @@ async def entrypoint(ctx: JobContext) -> None:
         event_silence_s=settings.agent.event_silence_s,
         thresholds=settings.decision.thresholds(),
         approval_timeout_s=settings.delegation.approval_timeout_s,
+        reply_wait_s=settings.delegation.reply_wait_s,
         approval_reminder_s=settings.delegation.approval_reminder_s,
         memory_path=settings.memory.path,
         models=models,

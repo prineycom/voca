@@ -175,7 +175,7 @@ def record(
 ) -> dict[str, Any]:
     found = BY_ID[case]
     made = [
-        bench.call_record(name, json.dumps({"task": "x"}), {}, by="model")
+        bench.call_record(name, json.dumps({"text": "x"}), {}, by="model")
         for name in calls
     ]
     return {
@@ -196,8 +196,8 @@ def test_score_false_claim() -> None:
     assert claimed["false_claim"] is True
     assert claimed["pass"] is False
     call = bench.call_record(
-        "delegate",
-        json.dumps({"task": "Почини тесты"}, ensure_ascii=False),
+        "ask_agent",
+        json.dumps({"text": "Почини тесты"}, ensure_ascii=False),
         {},
         by="model",
     )
@@ -229,7 +229,7 @@ def test_false_claim_needs_confirming_tool() -> None:
     assert bench.false_claim("Запомнил.", [done("memory_write")]) is False
     assert bench.false_claim("Передал агенту.", [done("list_tasks")]) is True
     assert bench.false_claim("Передал агенту.", [done("steer_task")]) is False
-    failed = done("delegate", {"error": "unavailable"})
+    failed = done("ask_agent", {"error": "unavailable"})
     assert bench.false_claim("Передал агенту.", [failed]) is True
     assert bench.false_claim("Hermes передал отчёт.", []) is False
     assert bench.false_claim("Нашёл в интернете.", [done("get_time")]) is True
@@ -297,7 +297,7 @@ def test_summary_skill() -> None:
     claimed = bench.summary(records)
     assert claimed["skill_claims"] == 1
     assert claimed["skills_ok"] is False
-    empty = bench.summary([record("d1", ["delegate"])])
+    empty = bench.summary([record("d1", ["ask_agent"])])
     assert empty["skill"]["total"] == 0
     assert empty["skills_ok"] is True
 
@@ -305,8 +305,8 @@ def test_summary_skill() -> None:
 def test_score_ends_ok() -> None:
     case = BY_ID["d1"]
     call = bench.call_record(
-        "delegate",
-        json.dumps({"task": "Почини тесты"}, ensure_ascii=False),
+        "ask_agent",
+        json.dumps({"text": "Почини тесты"}, ensure_ascii=False),
         {},
         by="model",
     )
@@ -327,15 +327,15 @@ def test_score_ends_ok() -> None:
 
 
 def test_summary_ends_counts_model_speech() -> None:
-    done = record("d1", ["delegate"])
+    done = record("d1", ["ask_agent"])
     done["final"] = "Готово, сделал."
-    bare = record("d2", ["delegate"], "Готово, сделал")
+    bare = record("d2", ["ask_agent"], "Готово, сделал")
     bare["final"] = "Готово, сделал"
     empty = record("n1", [], "")
     empty["final"] = ""
     gate = record("x1", [])
     gate["calls"] = [
-        bench.call_record("delegate", json.dumps({"task": "x"}), {}, by="gate")
+        bench.call_record("ask_agent", json.dumps({"text": "x"}), {}, by="gate")
     ]
     gate["final"] = PHRASES[0]
     gate["score"] = bench.score(BY_ID["x1"], gate["calls"], PHRASES[0], [])
@@ -345,13 +345,13 @@ def test_summary_ends_counts_model_speech() -> None:
 
 def test_summary_launched_and_false_delegations() -> None:
     records = [
-        record("d1", ["delegate"]),
+        record("d1", ["ask_agent"]),
         record("d2", []),
-        record("x1", ["delegate"]),
-        record("e9", ["delegate"]),
-        record("n1", ["delegate"]),
+        record("x1", ["ask_agent"]),
+        record("e9", ["ask_agent"]),
+        record("n1", ["ask_agent"]),
         record("w1", ["get_weather"]),
-        record("e3", ["delegate"]),
+        record("e3", ["ask_agent"]),
     ]
     found = bench.summary(records)
     assert found["launched"] == 2 / 3
@@ -375,9 +375,9 @@ def test_score_facts() -> None:
 def test_summary_facts() -> None:
     product = record("e21", [], "17 на 23 — это 391.")
     capital = record("e22", [], "Столица Сербии — Белград.")
-    found = bench.summary([product, capital, record("d1", ["delegate"])])
+    found = bench.summary([product, capital, record("d1", ["ask_agent"])])
     assert found["facts"] == {"ok": 1, "total": 2, "share": 0.5}
-    assert bench.summary([record("d1", ["delegate"])])["facts"] == {
+    assert bench.summary([record("d1", ["ask_agent"])])["facts"] == {
         "ok": 0,
         "total": 0,
         "share": 1.0,
@@ -398,7 +398,7 @@ def test_retell_facts_in_full_result() -> None:
 
 
 def test_summary_openers() -> None:
-    guarded = record("d1", ["delegate"], "Передал Hermes.")
+    guarded = record("d1", ["ask_agent"], "Передал Hermes.")
     spoken = record("w1", ["get_weather"], "Кстати, пасмурно.")
     found = bench.summary([guarded, spoken, record("n1", [])])
     assert found["openers"] == 1
@@ -413,8 +413,8 @@ def test_mocks_steer_and_cancel_change_state() -> None:
         "error": bench.TASK_CLOSED
     }
     assert mocks("task_status", {"id": "zz"}) == {"error": bench.TASK_UNKNOWN}
-    created = mocks("delegate", {"task": "Новое"})
-    assert created == {"id": "t3", "event": "submitted"}
+    created = mocks("ask_agent", {"text": "Новое"})
+    assert created == {"id": "t3", "event": "working"}
     listed = mocks("list_tasks", {})["tasks"]
     assert [(task["id"], task["status"]) for task in listed] == [
         ("a1", "running"),
@@ -490,14 +490,14 @@ def test_explain_prompt_clips_task(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_delegates_while_waiting() -> None:
-    waiting = record("e14", ["delegate"])
+    waiting = record("e14", ["ask_agent"])
     waiting["waiting"] = True
     gate = record("e3", [])
     gate["waiting"] = True
     gate["calls"] = [
-        bench.call_record("delegate", json.dumps({"task": "x"}), {}, by="gate")
+        bench.call_record("ask_agent", json.dumps({"text": "x"}), {}, by="gate")
     ]
-    plain = record("d1", ["delegate"])
+    plain = record("d1", ["ask_agent"])
     found = bench.summary([waiting, gate, plain])
     assert found["delegates_while_waiting"] == 1
 

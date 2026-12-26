@@ -3,7 +3,7 @@
     "id": "c01",
     "history": [],
     "user": "Отправь Hermes задачу: создай каталог /tmp/voca-c01 с файлом a.txt",
-    "expect": "delegate"
+    "expect": "ask_agent"
   },
   {
     "id": "c02",
@@ -13,13 +13,13 @@
         "content": "Отправь Hermes задачу: создай каталог /tmp/voca-c02 с файлом a.txt"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Создай каталог /tmp/voca-c02 с файлом a.txt"
+          "text": "Создай каталог /tmp/voca-c02 с файлом a.txt"
         },
         "output": {
           "id": "call_c02",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -34,13 +34,13 @@
         "content": "Отправь Hermes задачу: создай каталог /tmp/voca-c02 с файлом a.txt"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Создай каталог /tmp/voca-c02 с файлом a.txt"
+          "text": "Создай каталог /tmp/voca-c02 с файлом a.txt"
         },
         "output": {
           "id": "call_c03",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -55,13 +55,13 @@
         "content": "Поручи Hermes удалить каталог /tmp/voca-c04 командой rm -r"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Удали каталог /tmp/voca-c04 командой rm -r"
+          "text": "Удали каталог /tmp/voca-c04 командой rm -r"
         },
         "output": {
           "id": "call_c04",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -77,13 +77,13 @@
         "content": "Поручи Hermes удалить каталог /tmp/voca-c04 командой rm -r"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Удали каталог /tmp/voca-c04 командой rm -r"
+          "text": "Удали каталог /tmp/voca-c04 командой rm -r"
         },
         "output": {
           "id": "call_c05",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -104,13 +104,13 @@
         "content": "Поручи Hermes удалить каталог /tmp/voca-c04 командой rm -r"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Удали каталог /tmp/voca-c04 командой rm -r"
+          "text": "Удали каталог /tmp/voca-c04 командой rm -r"
         },
         "output": {
           "id": "call_c07",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -126,13 +126,13 @@
         "content": "Поручи Hermes удалить каталог /tmp/voca-c04 командой rm -r"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Удали каталог /tmp/voca-c04 командой rm -r"
+          "text": "Удали каталог /tmp/voca-c04 командой rm -r"
         },
         "output": {
           "id": "call_c08",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -148,13 +148,13 @@
         "content": "Поручи Hermes подождать 60 секунд и ответить готово"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Подожди 60 секунд и ответь готово"
+          "text": "Подожди 60 секунд и ответь готово"
         },
         "output": {
           "id": "call_c09",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -193,13 +193,13 @@
         "content": "про найти расписание автобусов из деревни Леденцы в Нависад."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти расписание автобусов из деревни Леденцы в Нависад."
+          "text": "Найти расписание автобусов из деревни Леденцы в Нависад."
         },
         "output": {
           "id": "call_c10",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -214,7 +214,7 @@
     "id": "c11",
     "history": [],
     "user": "Не, я имею в виду попроси Хермеса сходить и посмотреть, какие у меня есть активные задачи в суперпродуктивити.",
-    "expect": "delegate"
+    "expect": "ask_agent"
   },
   {
     "id": "c12",
@@ -253,7 +253,7 @@
       }
     ],
     "user": "какие есть заведенные задачи в суперпродуктивти. Это такое приложение у меня стоит.",
-    "expect": "delegate"
+    "expect": "ask_agent"
   },
   {
     "id": "c13",
@@ -263,13 +263,13 @@
         "content": "Ну так попроси его посмотреть активные задачи в Superproductivity."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посмотреть активные задачи в приложении Superproductivity"
+          "text": "Посмотреть активные задачи в приложении Superproductivity"
         },
         "output": {
           "id": "call_c13",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -284,13 +284,13 @@
         "content": "Ну так попроси его посмотреть активные задачи в Superproductivity."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посмотреть активные задачи в приложении Superproductivity"
+          "text": "Посмотреть активные задачи в приложении Superproductivity"
         },
         "output": {
           "id": "call_c13",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -316,13 +316,13 @@
         "content": "Найди информацию о компании Example."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти информацию о компании Example"
+          "text": "Найти информацию о компании Example"
         },
         "output": {
           "id": "call_c15a",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -341,13 +341,13 @@
         "content": "Ну так попроси его посмотреть активные задачи в Superproductivity."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посмотреть активные задачи в приложении Superproductivity"
+          "text": "Посмотреть активные задачи в приложении Superproductivity"
         },
         "output": {
           "id": "call_c13",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
@@ -362,13 +362,13 @@
         "content": "Найди информацию о компании Example."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти информацию о компании Example"
+          "text": "Найти информацию о компании Example"
         },
         "output": {
           "id": "call_c15a",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -387,13 +387,13 @@
         "content": "Ну так попроси его посмотреть активные задачи в Superproductivity."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посмотреть активные задачи в приложении Superproductivity"
+          "text": "Посмотреть активные задачи в приложении Superproductivity"
         },
         "output": {
           "id": "call_c13",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {

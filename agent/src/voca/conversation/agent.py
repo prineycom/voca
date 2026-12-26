@@ -129,6 +129,7 @@ from voca.delegation.events import (
     open_request,
 )
 from voca.delegation.model import (
+    ASK_TOOL,
     CANCELLED,
     GATEWAY_RESTART,
     TIMEOUT,
@@ -140,6 +141,7 @@ from voca.delegation.ports import (
     ApprovalNotActive,
     DelegationError,
     NotSteerable,
+    RunNotFound,
     TaskNotFound,
     TaskNotOpen,
     Unavailable,
@@ -289,8 +291,20 @@ def result_outcome(task: Task, denied: bool = False) -> str:
     return json.dumps(outcome, ensure_ascii=False)
 
 
-def submitted_text(task: str) -> str:
-    return f"Поручил Hermes: «{clip(task)}». Сообщу результат."
+def agent_label(name: str) -> str:
+    return "Hermes" if name == "hermes" else name
+
+
+def asked_text(label: str, text: str) -> str:
+    return f"Спросил {label}: «{clip(text)}»."
+
+
+def working_text(label: str) -> str:
+    return f"{label} взялся за это, скажу, когда закончит."
+
+
+def steered_text(label: str, text: str) -> str:
+    return f"Добавил для {label}: «{clip(text)}»."
 
 
 def writing_text(request: str) -> str:
@@ -586,6 +600,7 @@ class VocaAgent(Agent):
         skill_context_items: int = 20,
         agents: Sequence[tuple[str, str]] = (),
         recordings: Recordings | None = None,
+        reply_wait_s: float = 0.0,
     ) -> None:
         assert sorter is None or sorter_prompt is not None
         memory = read_memory(memory_path) if memory_path is not None else None
@@ -599,32 +614,38 @@ class VocaAgent(Agent):
         if len(self.agents) > 1:
             agent_names = [name for name, _ in self.agents]
 
-            async def delegate_many(
-                context: RunContext[Any], task: str, agent: str = ""
+            async def ask_many(
+                context: RunContext[Any], text: str, agent: str = ""
             ) -> llm.ToolResult:
                 if agent and agent not in agent_names:
                     raise ToolError(
                         f"Нет агента {agent}; есть: {', '.join(agent_names)}"
                     )
-                return await self._delegate(context, task, agent or None)
+                return await self._ask(context, text, agent or None)
 
             many = function_tool(
-                delegate_many,
-                name="delegate",
+                ask_many,
+                name=ASK_TOOL,
                 description=(
-                    "Поручить работу одному из агентов: код, репозитории, файлы, "
-                    "серверы, логи, исследования, длинные тексты и всё, что требует "
-                    "времени. task — полная формулировка поручения по-русски. "
-                    f"agent — имя агента из списка, без него — {agent_names[0]}. Агенты: "
+                    "Спросить одного из агентов или сказать ему что-то и получить "
+                    "ответ: вопросы, просьбы, код, репозитории, файлы, серверы, логи, "
+                    "исследования, длинные тексты и всё, что требует времени. Агент "
+                    "помнит весь разговор с тобой. Короткий ответ вернётся сразу, "
+                    "долгую работу агент возьмёт задачей. text — реплика по-русски, "
+                    f"полностью. agent — имя агента из списка, без него — "
+                    f"{agent_names[0]}. Агенты: "
                     + "; ".join(
                         f"{name} — {description}" for name, description in self.agents
                     )
                 ),
             )
             self._tools = [
-                many if tool.id == "delegate" else tool for tool in self._tools
+                many if tool.id == ASK_TOOL else tool for tool in self._tools
             ]
             self._chat_ctx = self._chat_ctx.copy(tools=self._tools)
+        self.default_agent = self.agents[0][0] if self.agents else "hermes"
+        self.reply_wait_s = reply_wait_s
+        self.replies: dict[str, asyncio.Event] = {}
         self.recordings = recordings
         self.loader = loader
         self.current = instructions
@@ -830,6 +851,12 @@ class VocaAgent(Agent):
 
     def on_task_change(self, task: Task) -> None:
         key = task.tool_call_id
+        waiter = self.replies.get(key)
+        if waiter is not None and (
+            not task.is_open
+            or task.status in (TaskStatus.WAITING_APPROVAL, TaskStatus.WAITING_ANSWER)
+        ):
+            waiter.set()
         self.cards.publish_task(task)
         extra = {"interrupted": self.playout.pop(key)} if key in self.playout else {}
         self._task_row(task, **extra)
@@ -1276,14 +1303,14 @@ class VocaAgent(Agent):
                 llm.FunctionCall(
                     id=call_id,
                     call_id=call_id,
-                    name="delegate",
-                    arguments=json.dumps({"task": task.text}, ensure_ascii=False),
+                    name=ASK_TOOL,
+                    arguments=json.dumps({"text": task.text}, ensure_ascii=False),
                     created_at=at - 2e-6,
                 ),
                 llm.FunctionCallOutput(
                     id=f"{call_id}_output",
                     call_id=call_id,
-                    name="delegate",
+                    name=ASK_TOOL,
                     output=result_outcome(
                         task, task.tool_call_id in await self._denied()
                     ),
@@ -2412,14 +2439,14 @@ class VocaAgent(Agent):
             llm.FunctionCall(
                 id=key,
                 call_id=key,
-                name="delegate",
-                arguments=json.dumps({"task": text}, ensure_ascii=False),
+                name=ASK_TOOL,
+                arguments=json.dumps({"text": text}, ensure_ascii=False),
                 created_at=at - 2e-6,
             ),
             llm.FunctionCallOutput(
                 id=f"{key}_output",
                 call_id=key,
-                name="delegate",
+                name=ASK_TOOL,
                 output=json.dumps(output, ensure_ascii=False),
                 is_error=failed,
                 created_at=at - 1e-6,
@@ -2760,16 +2787,21 @@ class VocaAgent(Agent):
         text: str,
         input: str | None = None,
         agent: str | None = None,
+        *,
+        hold: bool = False,
     ) -> Task:
         assert self.delegation is not None
         self.in_tool.add(key)
+        kept = False
         try:
             found = await self.delegation.delegate(key, text, input, agent)
+            kept = hold
         except Unavailable:
             await self.delegation.mark_delivered(key)
             raise
         finally:
-            self.in_tool.discard(key)
+            if not kept:
+                self.in_tool.discard(key)
         if found.is_open and found.status != TaskStatus.QUEUED:
             self._spawn(self.delegation.watch(key))
             self._spawn(self.delegation.follow(key))
@@ -2777,38 +2809,135 @@ class VocaAgent(Agent):
             self.enqueue(found)
         return found
 
-    @function_tool
-    async def delegate(self, context: RunContext[Any], task: str) -> llm.ToolResult:
-        """Поручить работу основному агенту Hermes: код, репозитории, файлы, серверы, логи, исследования, длинные тексты и всё, что требует времени. task — полная формулировка поручения по-русски."""
-        return await self._delegate(context, task, None)
+    def _ack(self, text: str) -> bool:
+        if self.speaker is None:
+            return False
+        try:
+            self._say_code(self.speaker, text)
+        except RuntimeError:
+            return False
+        return True
 
-    async def _delegate(
-        self, context: RunContext[Any], task: str, agent: str | None
+    async def _steer_open(self, text: str, agent: str | None) -> Task | None:
+        assert self.delegation is not None
+        found = await self.delegation.open_run(agent)
+        if found is None:
+            return None
+        try:
+            await self.delegation.steer_running(found.tool_call_id, text)
+        except (NotSteerable, RunNotFound, TaskNotFound):
+            return None
+        except DelegationError as error:
+            raise Unavailable(str(error)) from error
+        self.log.write("task_steered", tool_call_id=found.tool_call_id, by="ask")
+        return found
+
+    async def _await_reply(self, key: str, handle: SpeechHandle) -> Task | None:
+        assert self.delegation is not None
+        if self.reply_wait_s <= 0:
+            return await self.delegation.repo.get(key)
+        waiter = asyncio.Event()
+        self.replies[key] = waiter
+        try:
+            task = await self.delegation.repo.get(key)
+            if task is not None and (
+                not task.is_open
+                or task.status
+                in (TaskStatus.WAITING_APPROVAL, TaskStatus.WAITING_ANSWER)
+            ):
+                return task
+            fut = asyncio.ensure_future(
+                asyncio.wait_for(waiter.wait(), self.reply_wait_s)
+            )
+            try:
+                await handle.wait_if_not_interrupted([fut])
+            except TimeoutError:
+                pass
+            finally:
+                if not fut.done():
+                    fut.cancel()
+            if handle.interrupted:
+                return None
+            return await self.delegation.repo.get(key)
+        finally:
+            self.replies.pop(key, None)
+
+    @function_tool
+    async def ask_agent(self, context: RunContext[Any], text: str) -> llm.ToolResult:
+        """Спросить основного агента Hermes или сказать ему что-то и получить ответ: вопросы, просьбы, код, репозитории, файлы, серверы, логи, исследования, длинные тексты и всё, что требует времени. Hermes помнит весь разговор с тобой. Короткий ответ вернётся сразу, долгую работу Hermes возьмёт задачей, и о ней скажет агент. text — реплика для Hermes по-русски, полностью."""
+        return await self._ask(context, text, None)
+
+    async def _ask(
+        self, context: RunContext[Any], text: str, agent: str | None
     ) -> llm.ToolResult:
         if self.delegation is None:
             raise ToolError(DELEGATE_UNAVAILABLE)
         key = context.function_call.call_id
         if not await self._hold(context.speech_handle):
-            output = {"id": short_id(key), "event": "not_sent"}
+            output: dict[str, Any] = {"id": short_id(key), "event": "not_sent"}
             return llm.ToolResult(
                 json.dumps(output, ensure_ascii=False), reply_required=False
             )
+        label = agent_label(agent or self.default_agent)
         try:
-            await self._send(key, task, None, agent)
+            steered = await self._steer_open(text, agent)
         except Unavailable:
             raise ToolError(DELEGATE_UNAVAILABLE) from None
-        spoken = False
-        if self.speaker is not None:
-            try:
-                self._say_code(self.speaker, submitted_text(task))
-                spoken = True
-            except RuntimeError:
-                pass
-        if not spoken:
-            logging.getLogger("voca.tasks").warning(
-                "delegation acknowledgement not spoken: %s", key
+        if steered is not None:
+            spoken = self._ack(steered_text(label, text))
+            if not spoken:
+                logging.getLogger("voca.tasks").warning(
+                    "delegation acknowledgement not spoken: %s", key
+                )
+            output = {"id": short_id(steered.tool_call_id), "event": "steered"}
+            return llm.ToolResult(
+                json.dumps(output, ensure_ascii=False), reply_required=not spoken
             )
-        output = {"id": short_id(key), "event": "submitted"}
+        try:
+            await self._send(key, text, None, agent, hold=True)
+        except Unavailable:
+            raise ToolError(DELEGATE_UNAVAILABLE) from None
+        try:
+            spoken = self._ack(asked_text(label, text))
+            if not spoken:
+                logging.getLogger("voca.tasks").warning(
+                    "delegation acknowledgement not spoken: %s", key
+                )
+            final = await self._await_reply(key, context.speech_handle)
+            if final is not None and not final.is_open:
+                await self.delegation.mark_delivered(key)
+        finally:
+            self.in_tool.discard(key)
+            current = await self.delegation.repo.get(key)
+            if current is not None:
+                self.enqueue(current)
+        output = {"id": short_id(key), "event": "working"}
+        if final is None:
+            return llm.ToolResult(
+                json.dumps(output, ensure_ascii=False), reply_required=False
+            )
+        if final.status == TaskStatus.SUCCEEDED:
+            output = {
+                "id": short_id(key),
+                "event": "answered",
+                "answer": clip(final.result or "", TOOL_RESULT_LIMIT),
+            }
+            return llm.ToolResult(
+                json.dumps(output, ensure_ascii=False), reply_required=True
+            )
+        if final.status == TaskStatus.FAILED:
+            output = {
+                "id": short_id(key),
+                "event": "failed",
+                "error": FAILURE_REASONS.get(final.error or "", FAILURE_DEFAULT),
+            }
+            return llm.ToolResult(
+                json.dumps(output, ensure_ascii=False), reply_required=True
+            )
+        if final.status in (TaskStatus.WAITING_APPROVAL, TaskStatus.WAITING_ANSWER):
+            output = {"id": short_id(key), "event": final.status.value}
+        elif spoken:
+            self._ack(working_text(label))
         return llm.ToolResult(
             json.dumps(output, ensure_ascii=False), reply_required=not spoken
         )

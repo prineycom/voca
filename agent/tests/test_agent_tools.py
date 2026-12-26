@@ -69,7 +69,7 @@ def test_tool_names(tmp_path: Path) -> None:
     stand = Stand(tmp_path)
     names = {tool.info.name for tool in stand.agent.tools}
     assert names == {
-        "delegate",
+        "ask_agent",
         "list_tasks",
         "task_status",
         "list_notifications",
@@ -435,7 +435,7 @@ def test_delegate_again_after_deny(tmp_path: Path) -> None:
         stand.backend.created = ["run_b"]
         stand.backend.runs["run_b"] = [RunState("run_b", TaskStatus.RUNNING)]
         handle = SimpleNamespace(interrupted=False)
-        await stand.agent.delegate(ctx("b", handle), "Удали каталог /tmp/x")
+        await stand.agent.ask_agent(ctx("b", handle), "Удали каталог /tmp/x")
         assert "b" in stand.repo.tasks
         assert ("b", "Удали каталог /tmp/x") in stand.backend.posts
         await stand.agent.stop_delegation()
@@ -637,7 +637,7 @@ def test_list_notifications_question(tmp_path: Path) -> None:
 
 def test_delegate_description(tmp_path: Path) -> None:
     stand = Stand(tmp_path)
-    tool = next(tool for tool in stand.agent.tools if tool.info.name == "delegate")
+    tool = next(tool for tool in stand.agent.tools if tool.info.name == "ask_agent")
     assert "код, репозитории, файлы, серверы, логи, исследования, длинные тексты" in (
         tool.info.description or ""
     )
