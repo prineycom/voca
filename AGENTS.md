@@ -915,6 +915,7 @@ classes come from `livekit-api` in the `agent/` environment.
 | 8084 TCP | voca agent health (127.0.0.1, `VOCA_AGENT_PORT`) |
 | 8086 TCP | llama-server of the decision model d1-2B (127.0.0.1, `VOCA_DECISION_PORT`; GPU by default) |
 | 8085 TCP | audio.cpp CUDA TTS process, Qwen3-TTS (127.0.0.1, `VOCA_TTS_PORT`, `scripts/server-tts.json`); the bench server `bench/server-qwen3.json` uses the same port and does not run beside it |
+| 8087 TCP | audio.cpp CPU bench server, Parakeet and GigaAM v3 (127.0.0.1, `bench/server-gigaam.json`, VOCA-103); not part of the stand |
 
 Deviation from `derive:eb1id854:§1`: `voca web` listens on 8083, not 8090,
 because 8090 is taken on the stand host (hyperhdr).

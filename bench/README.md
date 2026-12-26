@@ -243,8 +243,29 @@ Scripts:
   whose peak is below 2000 of 32767 is reported as `skip` and does not fail the
   run), `record
   [--from ID] [--target NODE]` (for a person: records `bench/corpus/stt_ru.tsv`
-  with `pw-record`), `recordings` (G1 on those recordings, key words checked),
-  `rtf5 [--file PATH] [--repeat 5]` (RTF on a 5 s segment).
+  with `pw-record`), `recordings` (G1 on those recordings, key words checked,
+  WER, CER and the batch time p50/p95), `rtf5 [--file PATH] [--repeat 5]` (RTF
+  on a 5 s segment). VOCA-103 adds the global `--model` (STT model id, default
+  `asr`; the tables of another model go to `.local/bench/stt/<model>/`),
+  `guide --set intonation|noise [--target NODE]` (for a person: step by step
+  shows the phrase or the sound and a hint, records with `pw-record`, resumes at
+  the first missing file and writes `recordings.sha256`; the files go to
+  `.local/bench/stt/intonation/` and `.local/bench/stt/noise/`), `intonation`
+  («?» on questions by intonation, an extra «?» on statements, «?» on the
+  control questions) and `noise` (seeded synthetic silence, white and brown
+  noise, hum and clicks in `.local/bench/stt/synthetic/`, plus the room
+  recordings when present: non-empty text and Latin letters). The models are
+  compared on the CPU bench server `bench/server-gigaam.json` on `:8087`
+  (`parakeet`, the stand's q8_0 file; `gigaam-e2e-rnnt` and `gigaam-e2e-ctc`,
+  GigaAM v3 f16), beside the stand:
+
+  ```sh
+  . scripts/env.sh
+  mkdir -p .local/bench
+  envsubst '${VOCA_MODELS_DIR}' <bench/server-gigaam.json >.local/bench/server-gigaam.json
+  "$VOCA_AUDIOCPP_BIN" --config .local/bench/server-gigaam.json --no-ui
+  uv run --project agent python bench/stt_ru.py --base-url http://127.0.0.1:8087/v1 --model gigaam-e2e-rnnt recordings
+  ```
 - `tts_ru.py` (VOCA-5) — G2 and «TTS pcm/sample rate»: `check`, `render` (30
   phrases × the variants `default` and `ru`), `listen [--from NN]` (for a
   person: plays both variants and records the answers), `soak --variant
@@ -349,7 +370,7 @@ The STT-only audio scripts need `scripts/up.sh audio`; the ones that synthesise
 with Supertonic (`tts_ru.py`, `tts_pipeline.py`, `tts_prepare.py render`,
 `audio_parallel.py`) need the Supertonic server of the README 0.2 «Benches»
 recipe on `:8082` instead (it holds `asr` too); their corpora are
-`bench/corpus/stt_ru.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
+`bench/corpus/stt_ru.tsv`, `stt_ru_intonation.tsv`, `stt_noise.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
 `tts_ru_stress.tsv`, `tts_pipeline.json` and `tts_prepare.json`; their recordings, synthesis and
 tables go to `.local/bench/{stt,tts,parallel,pipeline,prepare}/`.
 The G6 corpus `bench/corpus/g6_turns.txt` is read aloud by a person; the
