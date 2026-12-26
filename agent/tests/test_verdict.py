@@ -18,6 +18,7 @@ from voca.conversation.verdict import (
     read_sort,
     sorter_body,
     sorter_state,
+    words,
 )
 
 SORTER = SorterPrompt(
@@ -438,6 +439,41 @@ def test_named_fuzzy(word: str, found: bool) -> None:
 )
 def test_named_fuzzy_default(word: str, found: bool) -> None:
     assert named(word, frozenset({"джарвис", "jarvis"})) is found
+
+
+@pytest.mark.parametrize(
+    ("word", "found"),
+    [
+        ("приней", True),
+        ("приняй", True),
+        ("приня", True),
+        ("принеи", True),
+        ("прыней", True),
+        ("прине", True),
+        ("priney", True),
+        ("prinei", True),
+        ("prinay", True),
+        ("принял", True),
+        ("принес", True),
+        ("принец", True),
+        ("при", False),
+        ("ней", False),
+        ("прений", False),
+        ("приние", False),
+        ("принимай", False),
+        ("принять", False),
+        ("джарвис", False),
+    ],
+)
+def test_named_fuzzy_priney(word: str, found: bool) -> None:
+    assert named(word, frozenset({"приней", "priney", "приня"})) is found
+
+
+def test_priney_two_words_not_named() -> None:
+    assert not any(
+        named(w, frozenset({"приней", "priney", "приня"}))
+        for w in words("При ней, который час?")
+    )
 
 
 def test_named_short_name_exact() -> None:
