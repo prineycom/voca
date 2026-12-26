@@ -108,3 +108,25 @@ def test_question_summary() -> None:
         "wh_batch": (1, 1),
         "wh_adapter": (0, 1),
     }
+
+
+def test_synthetic_noise_is_repeatable() -> None:
+    first = bench.synthetic_noise()
+    second = bench.synthetic_noise()
+    assert list(first) == ["silence", "white", "brown", "hum", "clicks"]
+    for name, frame in first.items():
+        assert frame.sample_rate == 16000
+        assert frame.num_channels == 1
+        assert frame.samples_per_channel == 48000
+        assert bytes(frame.data) == bytes(second[name].data)
+    assert bench.peak(first["silence"]) == 0
+    assert bench.peak(first["clicks"]) > bench.peak(first["white"]) > 0
+
+
+def test_noise_summary_rules() -> None:
+    assert bench.noise_error("noise", "Yeah.")
+    assert bench.noise_error("noise", "ага")
+    assert not bench.noise_error("noise", "")
+    assert bench.noise_error("backchannel", "Mm-hmm.")
+    assert not bench.noise_error("backchannel", "Угу.")
+    assert not bench.noise_error("background", "Hello there.")

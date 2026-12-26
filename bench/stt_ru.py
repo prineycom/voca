@@ -3,7 +3,9 @@ import array
 import asyncio
 import csv
 import hashlib
+import math
 import os
+import random
 import re
 import signal
 import statistics
@@ -25,6 +27,7 @@ from audio_stand import (
     read_line,
     read_wav,
     trim,
+    write_wav,
 )
 from livekit import rtc
 from livekit.agents import APIError, stt
@@ -50,6 +53,8 @@ MODELS_DIR = Path(os.environ.get("VOCA_MODELS_DIR", Path.home() / "models"))
 SAMPLES_DIR = MODELS_DIR / "audio-cpp" / "samples"
 FALLBACK_FILE = SAMPLES_DIR / "cat_Russian_0.wav"
 FRAME_MS = 20
+NOISE_RATE = 16000
+NOISE_SECONDS = 3
 SILENT_PEAK = 2000
 PUNCT = re.compile(r"[^\w\s]|_")
 LATIN = re.compile(r"[A-Za-z]")
@@ -232,6 +237,64 @@ async def run_both(base_url: str, path: Path, vad: silero.VAD, model: str) -> Re
 
 def out_dir(model: str) -> Path:
     return STT_DIR if model == STT_MODEL else STT_DIR / model
+
+
+def dbfs(level: float) -> float:
+    return 32767 * 10 ** (level / 20)
+
+
+def scaled(values: list[float], level: float) -> list[int]:
+    top = max(abs(value) for value in values)
+    return [round(value / top * dbfs(level)) for value in values]
+
+
+def pcm_frame(samples: list[int]) -> rtc.AudioFrame:
+    return rtc.AudioFrame(
+        data=array.array("h", samples).tobytes(),
+        sample_rate=NOISE_RATE,
+        num_channels=1,
+        samples_per_channel=len(samples),
+    )
+
+
+def synthetic_noise(seed: int = 103) -> dict[str, rtc.AudioFrame]:
+    rng = random.Random(seed)
+    count = NOISE_RATE * NOISE_SECONDS
+    white = [rng.uniform(-1.0, 1.0) for _ in range(count)]
+    brown = []
+    total = 0.0
+    for value in white:
+        total += value
+        brown.append(total)
+    hum = [
+        sum(
+            weight * math.sin(2 * math.pi * frequency * n / NOISE_RATE)
+            for frequency, weight in ((50, 1.0), (100, 0.5), (150, 0.25))
+        )
+        for n in range(count)
+    ]
+    clicks = [0] * count
+    width = NOISE_RATE * 2 // 1000
+    for _ in range(10):
+        start = rng.randrange(count - width)
+        for k in range(width):
+            sign = 1 if k % 2 == 0 else -1
+            clicks[start + k] = round(sign * dbfs(-12) * (1 - k / width))
+    return {
+        "silence": pcm_frame([0] * count),
+        "white": pcm_frame(scaled(white, -40)),
+        "brown": pcm_frame(scaled(brown, -35)),
+        "hum": pcm_frame(scaled(hum, -35)),
+        "clicks": pcm_frame(clicks),
+    }
+
+
+def noise_error(kind: str, text: str) -> bool:
+    if kind == "noise":
+        return bool(text.strip())
+    if kind == "backchannel":
+        return has_latin(text)
+    return False
 
 
 def write_tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
@@ -471,6 +534,76 @@ async def cmd_intonation(args: argparse.Namespace) -> int:
     return failed
 
 
+async def cmd_noise(args: argparse.Namespace) -> int:
+    vad = load_vad()
+    sounds = []
+    for name, frame in synthetic_noise().items():
+        path = STT_DIR / "synthetic" / f"{name}.wav"
+        write_wav(path, frame)
+        sounds.append(("synthetic", name, "noise", path))
+    corpus, directory = SETS["noise"]
+    for item in load_guide_corpus(corpus):
+        path = directory / f"{item.id}.wav"
+        if path.exists():
+            sounds.append(("room", item.id, item.kind, path))
+    rows = []
+    failed = 0
+    for source, id_, kind, path in sounds:
+        try:
+            result = await run_both(args.base_url, path, vad, args.model)
+        except (APIError, RuntimeError) as exc:
+            print(f"{source} {id_}: ошибка {exc!r}")
+            failed = 1
+            continue
+        flags = [
+            bool(result.batch_text.strip()),
+            bool(result.adapter_text.strip()),
+            has_latin(result.batch_text),
+            has_latin(result.adapter_text),
+        ]
+        print(f"{source} {id_}\t{kind}")
+        print(f"  батч:    {result.batch_text}")
+        print(f"  адаптер: {result.adapter_text}")
+        rows.append(
+            [
+                source,
+                id_,
+                kind,
+                result.batch_text,
+                result.adapter_text,
+                *(str(int(flag)) for flag in flags),
+            ]
+        )
+    write_tsv(
+        out_dir(args.model) / "noise.tsv",
+        [
+            "source",
+            "id",
+            "kind",
+            "batch",
+            "adapter",
+            "nonempty_batch",
+            "nonempty_adapter",
+            "latin_batch",
+            "latin_adapter",
+        ],
+        rows,
+    )
+    for source in ("synthetic", "room"):
+        part = [row for row in rows if row[0] == source]
+        if not part:
+            continue
+        nonempty = [sum(row[i] == "1" for row in part) for i in (5, 6)]
+        latin = [sum(row[i] == "1" for row in part) for i in (7, 8)]
+        errors = [sum(noise_error(row[2], row[i]) for row in part) for i in (3, 4)]
+        print(
+            f"{source}: звуков {len(part)}, непустых батч {nonempty[0]},"
+            f" адаптер {nonempty[1]}; с латиницей батч {latin[0]},"
+            f" адаптер {latin[1]}; ошибок батч {errors[0]}, адаптер {errors[1]}"
+        )
+    return failed
+
+
 def rtf5_file(explicit: Path | None) -> Path:
     if explicit is not None:
         return explicit
@@ -624,6 +757,7 @@ def main() -> int:
     guide.add_argument("--target")
     sub.add_parser("recordings")
     sub.add_parser("intonation")
+    sub.add_parser("noise")
     rtf5 = sub.add_parser("rtf5")
     rtf5.add_argument("--file", type=Path)
     rtf5.add_argument("--repeat", type=int, default=5)
@@ -637,6 +771,7 @@ def main() -> int:
         "samples": cmd_samples,
         "recordings": cmd_recordings,
         "intonation": cmd_intonation,
+        "noise": cmd_noise,
         "rtf5": cmd_rtf5,
     }
     try:
