@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 BENCH = Path(__file__).resolve().parents[2] / "bench"
 
 
@@ -130,3 +132,19 @@ def test_noise_summary_rules() -> None:
     assert bench.noise_error("backchannel", "Mm-hmm.")
     assert not bench.noise_error("backchannel", "Угу.")
     assert not bench.noise_error("background", "Hello there.")
+
+
+def test_guide_item_drops_interrupted_recording(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "01s.wav"
+
+    def interrupted(target: Path, device: str | None) -> None:
+        target.write_bytes(b"cut")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bench, "read_answer", lambda prompt: "")
+    monkeypatch.setattr(bench, "record_one", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        bench.guide_item(path, None)
+    assert not path.exists()

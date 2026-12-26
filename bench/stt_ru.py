@@ -698,11 +698,19 @@ def play(path: Path) -> None:
     subprocess.run(["pw-play", str(path)], check=False)
 
 
+def guide_record(path: Path, target: str | None) -> None:
+    try:
+        record_one(path, target)
+    except (KeyboardInterrupt, EOFError):
+        path.unlink(missing_ok=True)
+        raise
+
+
 def guide_item(path: Path, target: str | None) -> str:
     answer = read_answer("  Enter — начать, s — пропустить, q — выйти ")
     if answer in ("q", "s"):
         return answer
-    record_one(path, target)
+    guide_record(path, target)
     while True:
         again = read_answer(
             "  Enter — дальше, p — прослушать, r — перезаписать, q — выйти "
@@ -712,7 +720,7 @@ def guide_item(path: Path, target: str | None) -> str:
         if again == "p":
             play(path)
         elif again == "r":
-            record_one(path, target)
+            guide_record(path, target)
         else:
             return ""
 
@@ -722,22 +730,24 @@ def cmd_guide(args: argparse.Namespace) -> int:
     directory.mkdir(parents=True, exist_ok=True)
     items = load_guide_corpus(corpus)
     skipped = 0
-    for index in range(first_missing(items, directory), len(items)):
-        item = items[index]
-        path = directory / f"{item.id}.wav"
-        if path.exists():
-            continue
-        print(f"\nШаг {index + 1} из {len(items)} · {item.kind}")
-        print(f"  {item.text}")
-        print(f"  {HINTS[item.kind]}")
-        answer = guide_item(path, args.target)
-        if answer == "q":
-            break
-        if answer == "s":
-            skipped += 1
-    sums = write_sha256(directory)
-    recorded = sum((directory / f"{item.id}.wav").exists() for item in items)
-    print(f"записано {recorded} из {len(items)}, пропущено {skipped}; {sums}")
+    try:
+        for index in range(first_missing(items, directory), len(items)):
+            item = items[index]
+            path = directory / f"{item.id}.wav"
+            if path.exists():
+                continue
+            print(f"\nШаг {index + 1} из {len(items)} · {item.kind}")
+            print(f"  {item.text}")
+            print(f"  {HINTS[item.kind]}")
+            answer = guide_item(path, args.target)
+            if answer == "q":
+                break
+            if answer == "s":
+                skipped += 1
+    finally:
+        sums = write_sha256(directory)
+        recorded = sum((directory / f"{item.id}.wav").exists() for item in items)
+        print(f"\nзаписано {recorded} из {len(items)}, пропущено {skipped}; {sums}")
     return 0
 
 
