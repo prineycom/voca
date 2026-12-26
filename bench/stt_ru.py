@@ -16,6 +16,7 @@ from audio_stand import (
     AUDIO_URL,
     BENCH_DIR,
     ROOT,
+    STT_MODEL,
     health,
     make_stt,
     read_answer,
@@ -112,19 +113,21 @@ def silence(sample_rate: int, seconds: float) -> rtc.AudioFrame:
     )
 
 
-async def recognize_batch(base_url: str, frame: rtc.AudioFrame) -> tuple[str, float]:
-    model = make_stt(base_url)
+async def recognize_batch(
+    base_url: str, frame: rtc.AudioFrame, model: str = STT_MODEL
+) -> tuple[str, float]:
+    client = make_stt(base_url, model)
     start = time.perf_counter()
-    event = await model.recognize(frame)
+    event = await client.recognize(frame)
     elapsed = time.perf_counter() - start
-    await model.aclose()
+    await client.aclose()
     return event.alternatives[0].text if event.alternatives else "", elapsed
 
 
 async def recognize_adapter(
-    base_url: str, frame: rtc.AudioFrame, vad: silero.VAD
+    base_url: str, frame: rtc.AudioFrame, vad: silero.VAD, model: str
 ) -> tuple[str, int]:
-    adapter = stt.StreamAdapter(stt=make_stt(base_url), vad=vad)
+    adapter = stt.StreamAdapter(stt=make_stt(base_url, model), vad=vad)
     stream = adapter.stream()
     texts: list[str] = []
 
@@ -148,11 +151,15 @@ async def recognize_adapter(
     return " ".join(t for t in texts if t), len(texts)
 
 
-async def run_both(base_url: str, path: Path, vad: silero.VAD) -> Result:
+async def run_both(base_url: str, path: Path, vad: silero.VAD, model: str) -> Result:
     frame = read_wav(path)
-    batch_text, batch_time = await recognize_batch(base_url, frame)
-    adapter_text, finals = await recognize_adapter(base_url, frame, vad)
+    batch_text, batch_time = await recognize_batch(base_url, frame, model)
+    adapter_text, finals = await recognize_adapter(base_url, frame, vad, model)
     return Result(duration(frame), batch_time, batch_text, adapter_text, finals)
+
+
+def out_dir(model: str) -> Path:
+    return STT_DIR if model == STT_MODEL else STT_DIR / model
 
 
 def write_tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
@@ -186,7 +193,7 @@ async def cmd_samples(args: argparse.Namespace) -> int:
             rows.append([path.name, "", "", "", "", "", "", f"skip peak {level}"])
             continue
         try:
-            result = await run_both(args.base_url, path, vad)
+            result = await run_both(args.base_url, path, vad, args.model)
         except (APIError, RuntimeError) as exc:
             print(f"{path.name}: ошибка {exc!r}")
             failed = 1
@@ -212,7 +219,7 @@ async def cmd_samples(args: argparse.Namespace) -> int:
             ]
         )
     write_tsv(
-        STT_DIR / "samples.tsv",
+        out_dir(args.model) / "samples.tsv",
         ["file", "seconds", "batch_s", "rtf", "batch", "adapter", "finals", "status"],
         rows,
     )
@@ -238,7 +245,7 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
         if not path.exists():
             continue
         try:
-            result = await run_both(args.base_url, path, vad)
+            result = await run_both(args.base_url, path, vad, args.model)
         except (APIError, RuntimeError) as exc:
             print(f"{phrase.id}: ошибка {exc!r}")
             failed = 1
@@ -273,7 +280,7 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
         print(f"нет записей {STT_DIR}/<id>.wav: stt_ru.py record")
         return 1
     write_tsv(
-        STT_DIR / "recordings.tsv",
+        out_dir(args.model) / "recordings.tsv",
         ["id", "reference", "batch", "adapter", "keys", "missing", "rtf"],
         rows,
     )
@@ -293,11 +300,11 @@ def rtf5_file(explicit: Path | None) -> Path:
     return FALLBACK_FILE
 
 
-async def rtf5_times(base_url: str, path: Path, repeat: int) -> list[float]:
+async def rtf5_times(base_url: str, path: Path, repeat: int, model: str) -> list[float]:
     segment = trim(read_wav(path), 5.0)
     times = []
     for _ in range(repeat):
-        text, elapsed = await recognize_batch(base_url, segment)
+        text, elapsed = await recognize_batch(base_url, segment, model)
         if not text.strip():
             raise RuntimeError(f"пустой текст на {path}")
         times.append(elapsed)
@@ -306,7 +313,7 @@ async def rtf5_times(base_url: str, path: Path, repeat: int) -> list[float]:
 
 async def cmd_rtf5(args: argparse.Namespace) -> int:
     path = rtf5_file(args.file)
-    times = await rtf5_times(args.base_url, path, args.repeat)
+    times = await rtf5_times(args.base_url, path, args.repeat, args.model)
     rtfs = [t / 5.0 for t in times]
     print(
         f"{path} сегмент 5 с × {args.repeat}: RTF медиана {statistics.median(rtfs):.3f},"
@@ -362,6 +369,7 @@ def main() -> int:
         description="G1: русский STT через audiocpp_server"
     )
     parser.add_argument("--base-url", default=AUDIO_URL)
+    parser.add_argument("--model", default=STT_MODEL)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("samples")
     record = sub.add_parser("record")
