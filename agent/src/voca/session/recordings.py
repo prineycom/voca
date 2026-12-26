@@ -62,9 +62,18 @@ class Recordings:
 
     def start_turn(self, text: str) -> None:
         try:
-            text = text.strip()
-            self.turn = Turn(text, self.pending) if text and self.pending else None
-            self.pending = []
+            pending, self.pending = self.pending, []
+            self.turn = None
+            wanted = " ".join(text.split())
+            if not wanted:
+                return
+            for start in range(len(pending) - 1, -1, -1):
+                joined = " ".join(" ".join(s.text for s in pending[start:]).split())
+                if joined == wanted:
+                    self.turn = Turn(text.strip(), pending[start:])
+                    return
+                if len(joined) >= len(wanted):
+                    return
         except Exception as exc:
             logging.getLogger("voca.recordings").exception("recording failed")
             self.log.write("recording_failed", error=str(exc))

@@ -157,6 +157,34 @@ def test_turn_without_commit_dropped(tmp_path: Path) -> None:
     asyncio.run(main())
 
 
+def test_turn_keeps_only_matching_segments(tmp_path: Path) -> None:
+    async def main() -> None:
+        recs, _ = make(tmp_path)
+        for part, value in (("Отключись", 1), ("Привет", 2), ("как  дела", 3)):
+            data = speech(part)
+            recs.heard(data, frame(10, value))
+            recs.passed(data)
+        recs.start_turn(" Привет как дела ")
+        assert recs.turn is not None
+        assert [s.text for s in recs.turn.segments] == ["Привет", "как  дела"]
+        message = user("Привет как дела")
+        recs.committed(message)
+        leftover = speech("Отключись")
+        recs.heard(leftover, frame(10, 4))
+        recs.passed(leftover)
+        recs.start_turn("Пока")
+        assert recs.turn is None
+        assert recs.pending == []
+        await settle(recs)
+        [path] = wavs(tmp_path)
+        with wave.open(str(path), "rb") as wav:
+            assert wav.readframes(wav.getnframes()) == (
+                frame(10, 2).data.tobytes() + frame(10, 3).data.tobytes()
+            )
+
+    asyncio.run(main())
+
+
 def test_cap_prunes_oldest(tmp_path: Path) -> None:
     async def main() -> None:
         size = len(frame(1000).to_wav_bytes())
