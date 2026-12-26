@@ -1250,3 +1250,50 @@ def test_null_agent_uses_first() -> None:
     assert task.status == gone.status == TaskStatus.SUCCEEDED
     assert first.posts == [("k", "a")]
     assert second.posts == second.gets == []
+
+
+def test_open_run_newest_running() -> None:
+    service, repo, _, _, _ = make()
+    repo.tasks["a"] = Task("a", "x", TaskStatus.RUNNING, created_at=1, run_id="run_a")
+    repo.tasks["b"] = Task("b", "y", TaskStatus.RUNNING, created_at=2, run_id="run_b")
+    found = asyncio.run(service.open_run(None))
+    assert found is not None
+    assert found.tool_call_id == "b"
+
+
+def test_open_run_skips_waiting_and_stopping() -> None:
+    service, repo, _, _, _ = make()
+    repo.tasks["a"] = Task(
+        "a", "x", TaskStatus.WAITING_APPROVAL, created_at=1, run_id="run_a"
+    )
+    repo.tasks["b"] = Task(
+        "b", "x", TaskStatus.WAITING_ANSWER, created_at=2, run_id="run_b"
+    )
+    repo.tasks["c"] = Task("c", "x", TaskStatus.QUEUED, created_at=3)
+    repo.tasks["d"] = Task(
+        "d",
+        "x",
+        TaskStatus.RUNNING,
+        created_at=4,
+        run_id="run_d",
+        stop_reason="user",
+    )
+    repo.tasks["e"] = Task("e", "x", TaskStatus.SUCCEEDED, created_at=5, run_id="run_e")
+    assert asyncio.run(service.open_run(None)) is None
+
+
+def test_open_run_by_agent() -> None:
+    service, repo, _, _ = make_agents()
+    repo.tasks["m"] = Task(
+        "m", "x", TaskStatus.RUNNING, created_at=1, run_id="run_m", agent="mypi"
+    )
+
+    async def keys(agent: str | None) -> str | None:
+        found = await service.open_run(agent)
+        return None if found is None else found.tool_call_id
+
+    assert asyncio.run(keys(None)) is None
+    assert asyncio.run(keys("hermes")) is None
+    assert asyncio.run(keys("mypi")) == "m"
+    repo.tasks["h"] = Task("h", "x", TaskStatus.RUNNING, created_at=2, run_id="run_h")
+    assert asyncio.run(keys("hermes")) == "h"
