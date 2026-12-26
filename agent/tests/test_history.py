@@ -72,6 +72,8 @@ def archive(tmp_path: Path) -> tuple[SessionStore, Session]:
         row("assistant", "a1", 2.0, "здравствуйте"),
         row("tool_call", "t1", 3.0, call_id="c1", name="delegate"),
         row("tool_result", "r1", 4.0, call_id="c1", name="delegate"),
+        row("tool_call", "t3", 4.1, call_id="c3", name="ask_agent"),
+        row("tool_result", "r3", 4.2, call_id="c3", name="ask_agent"),
         row(
             "tool_call",
             "t2",
@@ -173,7 +175,7 @@ def test_recent_keeps_last_replies(tmp_path: Path) -> None:
     assert [item.item_id for item in recent] == ["u2", "a2", "s1", "u3", "a3"]
     everything = {item.item_id: item for item in store.recent(session.id, 20)}
     assert "t2" in everything
-    assert not set(everything) & {"t1", "r1", "r2"}
+    assert not set(everything) & {"t1", "r1", "r2", "t3", "r3"}
     assert everything["t2"].data["is_error"] is True
     assert store.recent(session.id, 0) == []
     store.close()
