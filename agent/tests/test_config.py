@@ -301,6 +301,27 @@ def test_invalid_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert Settings().compression.threshold == 0
 
 
+def test_recordings_defaults() -> None:
+    recordings = Settings().recordings
+    assert recordings.enabled is True
+    assert recordings.path == Path.home() / ".voca" / "recordings"
+    assert recordings.max_mb == 2048
+
+
+def test_recordings_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOCA_RECORDINGS__ENABLED", "false")
+    monkeypatch.setenv("VOCA_RECORDINGS__MAX_MB", "10")
+    monkeypatch.setenv("VOCA_RECORDINGS__PATH", "~/r")
+    recordings = Settings().recordings
+    assert recordings.enabled is False
+    assert recordings.max_mb == 10
+    assert recordings.path == Path.home() / "r"
+    monkeypatch.delenv("VOCA_RECORDINGS__MAX_MB")
+    write_config(tmp_path, monkeypatch, "[recordings]\nmax_mb = 0\n")
+    with pytest.raises(pydantic.ValidationError):
+        Settings()
+
+
 def test_example_config_is_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     defaults = Settings().model_dump()
     monkeypatch.setenv("VOCA_CONFIG", str(EXAMPLE))

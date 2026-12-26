@@ -42,6 +42,14 @@ path = "~/.voca/sessions.sqlite3"
 # Messages sent to a client in voca.history when it joins.
 history_on_join = 50
 
+[recordings]
+# Write the audio of each user utterance the agent answered, exactly as sent to STT.
+enabled = true
+# Folder of the recordings: <session>/<message>.wav and index.jsonl.
+path = "~/.voca/recordings"
+# Megabytes of wav files kept; the oldest are deleted first.
+max_mb = 2048
+
 [compression]
 # Share of context_tokens that triggers compression; 0 turns the trigger off.
 threshold = 0.60
