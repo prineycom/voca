@@ -641,9 +641,11 @@ def record_one(path: Path, target: str | None) -> None:
         command += ["--target", target]
     command.append(str(path))
     process = subprocess.Popen(command)
-    read_line("  запись… Enter — стоп ")
-    process.send_signal(signal.SIGINT)
-    process.wait()
+    try:
+        read_line("  запись… Enter — стоп ")
+    finally:
+        process.send_signal(signal.SIGINT)
+        process.wait()
     print(f"  {path.name}: {duration(read_wav(path)):.2f} с")
 
 

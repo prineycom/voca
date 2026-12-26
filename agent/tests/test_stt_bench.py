@@ -148,3 +148,29 @@ def test_guide_item_drops_interrupted_recording(
     with pytest.raises(KeyboardInterrupt):
         bench.guide_item(path, None)
     assert not path.exists()
+
+
+def test_record_one_stops_recorder_on_eof(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    class FakeProcess:
+        def __init__(self, command: list[str]) -> None:
+            calls.append("start")
+
+        def send_signal(self, number: int) -> None:
+            calls.append(f"signal {number}")
+
+        def wait(self) -> int:
+            calls.append("wait")
+            return 0
+
+    def eof(prompt: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr(bench.subprocess, "Popen", FakeProcess)
+    monkeypatch.setattr(bench, "read_line", eof)
+    with pytest.raises(EOFError):
+        bench.record_one(tmp_path / "01s.wav", None)
+    assert calls == ["start", f"signal {bench.signal.SIGINT}", "wait"]
