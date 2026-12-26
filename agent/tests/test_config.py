@@ -241,6 +241,32 @@ def test_delegation_agents_default(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
+def test_delegation_agent_context() -> None:
+    card = "https://h.example/.well-known/agent-card.json"
+    hermes = DelegationAgent(name="hermes", card_url=card, token_env="K")
+    assert hermes.context_id() == "voca-hermes"
+    mypi = DelegationAgent(name="mypi", card_url=card, token_env="K")
+    assert mypi.context_id() == "voca-mypi"
+    own = DelegationAgent(
+        name="hermes", card_url=card, token_env="K", context="my.ctx-1"
+    )
+    assert own.context_id() == "my.ctx-1"
+    for context in ("-x", "a b"):
+        with pytest.raises(pydantic.ValidationError):
+            DelegationAgent(
+                name="hermes", card_url=card, token_env="K", context=context
+            )
+
+
+def test_delegation_reply_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().delegation.reply_wait_s == 8.0
+    monkeypatch.setenv("VOCA_DELEGATION__REPLY_WAIT_S", "0")
+    assert Settings().delegation.reply_wait_s == 0.0
+    monkeypatch.setenv("VOCA_DELEGATION__REPLY_WAIT_S", "-1")
+    with pytest.raises(pydantic.ValidationError):
+        Settings()
+
+
 AGENTS = """
 [[delegation.agents]]
 name = "hermes"
