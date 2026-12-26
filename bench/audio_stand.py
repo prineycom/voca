@@ -27,10 +27,8 @@ RU_LAYOUT = str.maketrans(
 )
 
 
-def make_stt(base_url: str) -> openai.STT:
-    return openai.STT(
-        model=STT_MODEL, language="ru", base_url=base_url, api_key=API_KEY
-    )
+def make_stt(base_url: str, model: str = STT_MODEL) -> openai.STT:
+    return openai.STT(model=model, language="ru", base_url=base_url, api_key=API_KEY)
 
 
 def make_tts(
