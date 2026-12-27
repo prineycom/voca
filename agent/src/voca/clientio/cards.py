@@ -16,7 +16,7 @@ from livekit.agents.voice import (
 
 from voca.clientio.toolcalls import tool_item
 from voca.conversation.instructions import InstructionSet
-from voca.delegation.model import Task, TaskStatus
+from voca.delegation.model import ASK_TOOLS, Task, TaskStatus
 from voca.delegation.ports import TaskRepository
 
 TOPIC = "voca.cards"
@@ -141,7 +141,7 @@ class CardState:
         update = ev.update
         if isinstance(update, ToolCallStarted):
             call = update.function_call
-            if call.name == "delegate":
+            if call.name in ASK_TOOLS:
                 return
             self.calls[call.call_id] = (call.name, call.arguments, call.created_at)
             self.publish_tool(

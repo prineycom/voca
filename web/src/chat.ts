@@ -121,7 +121,7 @@ function message(
 function fillCard(row: HTMLLIElement, card: TaskCard): void {
   const label = document.createElement("span");
   label.className = "task-label";
-  label.textContent = `Поручение Hermes · ${TASK_LABELS[card.status]}`;
+  label.textContent = `Hermes · ${TASK_LABELS[card.status]}`;
   const text = document.createElement("span");
   text.className = "task-text";
   text.textContent = card.text;

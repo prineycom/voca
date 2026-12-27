@@ -131,7 +131,9 @@ approval_timeout_s = 300
 approval_reminder_s = 60
 # Seconds the agent waits for the user's answer to a Hermes question; then VOCA answers «Пользователь не ответил.».
 answer_timeout_s = 300
-# A2A agents of delegate; the first one is the default, the keys come only from the variables named by token_env.
+# Seconds ask_agent waits for the agent's reply before it calls the reply a task and reports the result later; 0 — no wait.
+reply_wait_s = 8
+# A2A agents of ask_agent; the first one is the default, the keys come only from the variables named by token_env.
 # Without the list the agent "hermes" is built from VOCA_HERMES_URL/VOCA_HERMES_KEY:
 # card <URL>/.well-known/agent-card.json, JSON-RPC <URL>/a2a.
 # [[delegation.agents]]
@@ -139,6 +141,7 @@ answer_timeout_s = 300
 # card_url = "https://hermes-voca.priney.com/.well-known/agent-card.json"
 # token_env = "VOCA_HERMES_KEY"
 # url = "https://hermes-voca.priney.com/a2a"   (optional: default the JSONRPC address of the card)
+# context = "voca-hermes"   (optional: the A2A contextId, one agent session; default voca-<name>)
 #
 # [[delegation.agents]]
 # name = "mypi"
@@ -158,7 +161,7 @@ load_words = ["загрузи", "загрузить", "загрузись", "п�
 enabled = false
 # Single words; the agent is addressed by one of them (lowercase, ё as е); a word one letter away from a name
 # of four letters or more counts too; an empty list is refused.
-names = ["джарвис", "jarvis"]
+names = ["приней", "priney", "приня"]
 # The decision model's call confidence at or above this wakes the agent (bench/report_decision.md, VOCA-82).
 call_threshold = 0.7
 # Commands: in the conversation a reply whose words without the name equal one of these, or whose every clause

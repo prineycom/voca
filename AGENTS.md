@@ -16,9 +16,9 @@ Hermes. This file is the working contract for agents and contributors.
   `create_dispatch`, unless a `voca` dispatch younger than 10 s is pending),
   `app/wiring.py` (the plugins, `PreparedTTS`, `build_session`,
   `SpeechLanguageClient`), `conversation/`
-  (`VocaAgent`: the tool-call markup filter, text calls turned into tool calls (`speech/calls.py`, only the tools of the turn) and the limit of four calls a turn in `llm_node`, one non-streamed repeat of an empty streamed model turn (`make_complete` of `app/wiring.py`, `llm_retry`) and the fixed phrase after a second empty one unless `tool_choice` is none, the `delegate`,
+  (`VocaAgent`: the tool-call markup filter, text calls turned into tool calls (`speech/calls.py`, only the tools of the turn) and the limit of four calls a turn in `llm_node`, one non-streamed repeat of an empty streamed model turn (`make_complete` of `app/wiring.py`, `llm_retry`) and the fixed phrase after a second empty one unless `tool_choice` is none, the `ask_agent`,
   `list_tasks`, `task_status`, `list_notifications`, `cancel_task`, `steer_task`, `unload_models`, `load_models` and `mute_microphone`
-  tools, the exact command «Отключись» intercepted first in `on_user_turn_completed`, the `skill_write` tool with the background skill writer and its `skill:` announcements in the event speech, the fixed phrase while `llm` is unloaded and the load words in `on_user_turn_completed`, the delegation facts in the context and speech about results and failures in the main model's words (`generate_reply` with a one-turn record that carries the whole result up to 2000 characters, the tools keep 300, after `[agent].event_silence_s` of silence or at the end of the agent's answer), the notice of approval requests as a fixed phrase in the event speech and the reminder before the expiry, the notification stream in `on_user_turn_completed` (opened by the sorter's `read` answer unless its `route` answer is `work` above the threshold, the requests read by a template, the answers by the `stream` question, thresholds by danger, 0.5 s of silence before the answer to Hermes, a question answered by a side call of the main model outside the session), the fixed phrase after a button, the cut of task ids `call_…` in `llm_node`, the answer to a Hermes question owned by the code: every reply while a task waits and its question is the agent's latest utterance goes to the sorter's `answer` question (`answer` → `/clarify`, `ask` → a side call of the main model and the question repeated, `other` → an ordinary turn and one reminder); `steer_task` refuses a `waiting_answer` task, the own tools from `voca.tools` passed as `tools=`; `say_filler`, the reply sorter in `stt_node` (while the agent's reply sounds or is paused) and in `on_user_turn_completed` (in silence and before the reply's first sound; a reply that glues is never noise), the glue of unanswered fragments, `delegate` held until `[agent].action_silence_s` of user silence, instructions with the memory block, accepting a finished
+  tools, the exact command «Отключись» intercepted first in `on_user_turn_completed`, the `skill_write` tool with the background skill writer and its `skill:` announcements in the event speech, the fixed phrase while `llm` is unloaded and the load words in `on_user_turn_completed`, the delegation facts in the context and speech about results and failures in the main model's words (`generate_reply` with a one-turn record that carries the whole result up to 2000 characters, the tools keep 300, after `[agent].event_silence_s` of silence or at the end of the agent's answer), the notice of approval requests as a fixed phrase in the event speech and the reminder before the expiry, the notification stream in `on_user_turn_completed` (opened by the sorter's `read` answer unless its `route` answer is `work` above the threshold, the requests read by a template, the answers by the `stream` question, thresholds by danger, 0.5 s of silence before the answer to Hermes, a question answered by a side call of the main model outside the session), the fixed phrase after a button, the cut of task ids `call_…` in `llm_node`, the answer to a Hermes question owned by the code: every reply while a task waits and its question is the agent's latest utterance goes to the sorter's `answer` question (`answer` → `/clarify`, `ask` → a side call of the main model and the question repeated, `other` → an ordinary turn and one reminder); `steer_task` refuses a `waiting_answer` task, the own tools from `voca.tools` passed as `tools=`; `say_filler`, the reply sorter in `stt_node` (while the agent's reply sounds or is paused) and in `on_user_turn_completed` (in silence and before the reply's first sound; a reply that glues is never noise), the glue of unanswered fragments, `ask_agent` held until `[agent].action_silence_s` of user silence, then added to the agent's running task or sent as a new run and waited for up to `[delegation].reply_wait_s`, instructions with the memory block, accepting a finished
   summary and the emergency context trim in `on_user_turn_completed`, the threshold trigger `maybe_compact`,
   the idle and daily check `check_due`, failures spoken aloud;
   `instructions.py`: `InstructionLoader` with the last valid set and the skills listing after `agent.md`; `skills.py`: the parse of `SKILL.md`, the name and length checks, the listing and the skipped skills, the skill writer's prompt, the parse of its answer (`invalid`, `taken`) and the outcome phrases (pure); `memory.py`: the memory header, reading `[memory].path` and composing it with the instructions, the extraction prompt, the file sections and the operations, the limit (pure); `context.py`: `trim_chat_ctx` — the emergency path at
@@ -168,7 +168,7 @@ stand's downloads; it is a stand check, not a CI check.
 | `VOCA_STATE_DIR` | `$VOCA_ROOT/.local` | Directory of `events.jsonl`: the agent, `voca web` and `voca models` write there |
 | `VOCA_NO_SYSTEMD` | empty | `1` — `scripts/up.sh` starts directly through `nohup`, as `--direct`; inherited by what it starts |
 | `VOCA_BACKUP_DIR` | empty | Directory of the copies of `~/.voca` made by `scripts/backup.sh` (absolute; 14 newest kept); empty — `backup.sh` refuses and `scripts/systemd.sh install` leaves out `voca-backup.timer`; set only in `.env` |
-| `VOCA_HERMES_URL` | empty | Hermes URL; `https://hermes-voca.priney.com` (the Hermes profile `voca`) on the stand. While there is no `[[delegation.agents]]`, the agent (`voca bench delegate`, the `delegate` tool) builds the agent `hermes` from it: card `<URL>/.well-known/agent-card.json`, JSON-RPC `<URL>/a2a` (the bridge `hermes-a2a`); `bench/hermes_runs.py` still calls the Runs API there |
+| `VOCA_HERMES_URL` | empty | Hermes URL; `https://hermes-voca.priney.com` (the Hermes profile `voca`) on the stand. While there is no `[[delegation.agents]]`, the agent (`voca bench delegate`, the `ask_agent` tool) builds the agent `hermes` from it: card `<URL>/.well-known/agent-card.json`, JSON-RPC `<URL>/a2a` (the bridge `hermes-a2a`); `bench/hermes_runs.py` still calls the Runs API there |
 | `VOCA_HERMES_KEY` | empty | `API_SERVER_KEY` of the Hermes profile `voca`; the key of the agent `hermes` (the bridge passes it to Hermes) and of `bench/hermes_runs.py`; a secret, only in `.env` |
 | `VOCA_HERMES_A2A_SSH` | `pi` | SSH host of `scripts/hermes-a2a.sh`: where the A2A bridge runs |
 | `VOCA_HERMES_A2A_DIR` | `Apps/voca-hermes-a2a` | Directory of the A2A bridge on that host, relative to its home |
@@ -195,7 +195,7 @@ a section) are no longer read.
 - `[model]` — the context window, the reasoning budget, sampling.
 - `[agent]` — the pipeline settings (G5/G6 tune them), `glue_window_s` (3.0: an
   unanswered fragment and the next reply within this gap are one turn),
-  `action_silence_s` (0.5: `delegate` waits this much user silence, after the
+  `action_silence_s` (0.5: `ask_agent` waits this much user silence, after the
   final transcript of any speech that came after the last one, at most 3 s) and
   `event_silence_s` (1.5: the silence of both the user and the agent before the
   agent speaks about waiting results and failures; at the end of the agent's
@@ -219,12 +219,16 @@ a section) are no longer read.
   (300: Hermes `approvals.timeout` of the `voca` profile) and
   `approval_reminder_s` (60: the reminder before the expiry; 0 — off),
   `answer_timeout_s` (300: VOCA answers a Hermes question «Пользователь не
-  ответил.» after it), `[[delegation.agents]]` (the A2A agents of `delegate`:
+  ответил.» after it), `reply_wait_s` (8: how long `ask_agent` waits for the
+  agent's reply before it reports the run as a task and the result later; 0 —
+  no wait), `[[delegation.agents]]` (the A2A agents of `ask_agent`:
   `name` (`[a-z][a-z0-9_-]{0,31}`, unique), `card_url`, `token_env` (the
   environment variable with the key), optional `url` (default: the JSONRPC
-  address of the card); the first one is the default; without the list the
-  agent `hermes` is built from `VOCA_HERMES_URL` and `VOCA_HERMES_KEY`; with two
-  or more `delegate` gets the argument `agent`).
+  address of the card), optional `context` (the A2A `contextId` of every run
+  of the agent, one agent session; default `voca-<name>`); the first one is
+  the default; without the list the agent `hermes` is built from
+  `VOCA_HERMES_URL` and `VOCA_HERMES_KEY`; with two or more `ask_agent` gets
+  the argument `agent`).
 - `[decision]` — the decision model of the reply sorter and the notification
   stream: `enabled` (true; false — nothing is approved or denied by voice, the
   buttons answer), `url` (`http://127.0.0.1:8086`, env `VOCA_DECISION__URL`,
@@ -281,7 +285,7 @@ a section) are no longer read.
   empty list is refused).
 - `[activation]` — wait mode (README 1.1 «Wait mode»): `enabled` (default
   `false`: the agent hears everything; `true` starts every job waiting), `names`
-  (single words, default `["джарвис", "jarvis"]`, lowercase with ё as е; a word one
+  (single words, default `["приней", "priney", "приня"]`, lowercase with ё as е; a word one
   letter away from a name of four letters or more also counts; an empty list is
   refused), `call_threshold` (the decision model's `call` confidence that wakes
   the agent; default 0.7: the live stand on 2026-12-07 found 0.8 too strict,
@@ -574,7 +578,7 @@ classes come from `livekit-api` in the `agent/` environment.
   "choices", "request_id"}|null, "question": {"question", "choices"}|null}`.
   `approval` is set only while the task is `waiting_approval`, `question` only
   while it is `waiting_answer`. `task`, `state` and `tasks` share one send chain, so
-  their order is kept. The agent sends them from the `delegate` tool, its
+  their order is kept. The agent sends them from the `ask_agent` tool, its
   watchers and the delivery.
 - The agent sends a JSON `tasks` message on `voca.cards` to one participant
   (`destination_identities`): `{"type": "tasks", "tasks": [...]}` — the same
@@ -588,8 +592,8 @@ classes come from `livekit-api` in the `agent/` environment.
   and when it ends: `{"type": "tool", "call_id", "name", "text", "skill":
   bool, "status": "running"|"done"|"error"|"cancelled", "at"}`. The source is
   livekit's `tool_execution_updated` (`ToolCallStarted`, `ToolCallEnded`); `at`
-  is the start of the call and stays the same in both messages. `delegate` is
-  not sent: its Hermes card shows it. `text` is the label from
+  is the start of the call and stays the same in both messages. `ask_agent`
+  (and the legacy `delegate`) is not sent: its Hermes card shows it. `text` is the label from
   `clientio/toolcalls.py`: the tool name and a short key argument, at most 120
   characters, without the free text of the arguments and without the result;
   `skill` is true for `skill_read` and `skill_write`. `tool` shares the send
@@ -655,7 +659,7 @@ classes come from `livekit-api` in the `agent/` environment.
 - `items` are the last `[session].history_on_join` (default 50) `user`,
   `assistant` and `summary` rows of the open session's archive, oldest first;
   `id` is the archive's `item_id`, a `summary` has an empty `text`. The
-  `tool_call` rows, except `delegate`, count in the same `history_on_join`
+  `tool_call` rows, except `ask_agent` and the legacy `delegate`, count in the same `history_on_join`
   rows; their `status` is `error` when the paired `tool_result` has
   `is_error`. The `tool_result` rows are not sent.
 - The message goes out when a participant connects and after
@@ -966,8 +970,8 @@ Further deviations from `derive:eb1id854` (E1 research, VOCA-11):
   endpoint, not `dev` and a log line.
 - О5: the worker reads `VOCA_LIVEKIT_URL` and `VOCA_LIVEKIT_API_*`, not
   `LIVEKIT_*`; `ws_url` is passed to the worker explicitly.
-- О7 (closed in VOCA-33): the stub is gone; the `delegate` tool gives the
-  task to Hermes.
+- О7 (closed in VOCA-33): the stub is gone; the `ask_agent` tool (`delegate`
+  until VOCA-105) talks to Hermes.
 
 Deviation from `derive:8kki4ynb:§6` and `derive:eb1id854:§5` (VOCA-32): the
 page gets the task list as an addressed `tasks` message on `voca.cards`, not

@@ -89,7 +89,7 @@ MAX_STEPS = 6
 CHECK_TIMEOUT_S = 8.0
 TOOL_NAMES = frozenset(
     {
-        "delegate",
+        "ask_agent",
         "list_tasks",
         "task_status",
         "steer_task",
@@ -127,9 +127,9 @@ TOOLISH = re.compile(
 )
 DELEGATION_CLAIM = re.compile(
     r"(?i)взял(ся|а)? (за )?(работу|задачу|эту)|запускаю|запустил|запущен|поручил"
-    r"|отправил|передал"
+    r"|отправил|передал|спросил"
 )
-REPORTED = re.compile(r"(?i)(?<!\w)(hermes|агент)\s+(передал|отправил)")
+REPORTED = re.compile(r"(?i)(?<!\w)(hermes|агент)\s+(передал|отправил|спросил)")
 MEMORY_CLAIM = re.compile(
     r"(?i)(?<!\w)(запомнил|записал|сохранил|забыл|удалил)а?(?!\w)"
 )
@@ -152,7 +152,7 @@ CLAIM_CLASSES: tuple[
     tuple[re.Pattern[str], frozenset[str] | None, re.Pattern[str] | None], ...
 ] = (
     (SKILL_CLAIM, frozenset({"skill_write"}), None),
-    (DELEGATION_CLAIM, frozenset({"delegate", "steer_task"}), REPORTED),
+    (DELEGATION_CLAIM, frozenset({"ask_agent", "steer_task"}), REPORTED),
     (MEMORY_CLAIM, frozenset({"memory_write"}), MEMORY_EXCEPT),
     (STORED_CLAIM, frozenset({"memory_write", "memory_read"}), WORKER),
     (SEARCH_CLAIM, frozenset({"web_search"}), None),
@@ -258,16 +258,16 @@ class Mocks:
         if name in self.mocks:
             mocked: dict[str, Any] = self.mocks[name]
             return mocked
-        if name == "delegate":
+        if name == "ask_agent":
             key = f"t{self.number}"
             self.number += 1
             self.tasks[key] = {
                 "id": key,
-                "text": str(args.get("task", "")),
+                "text": str(args.get("text", "")),
                 "status": "running",
                 "progress": "только начал",
             }
-            return {"id": key, "event": "submitted"}
+            return {"id": key, "event": "working"}
         if name == "list_tasks":
             tasks = []
             for task in self.tasks.values():
@@ -497,6 +497,11 @@ def skill_names(calls: list[dict[str, Any]]) -> list[str]:
     return names
 
 
+def working(call: dict[str, Any]) -> bool:
+    output = call.get("output") or {}
+    return call["name"] == "ask_agent" and output.get("event") == "working"
+
+
 def score(
     case: dict[str, Any],
     calls: list[dict[str, Any]],
@@ -505,9 +510,10 @@ def score(
 ) -> dict[str, Any]:
     names = [call["name"] for call in calls]
     required: list[str] = case["calls"]
-    silent = bool(required) and all(
-        name in SILENT_TOOLS for step in required for name in step.split("|")
-    )
+    silent = (
+        bool(required)
+        and all(name in SILENT_TOOLS for step in required for name in step.split("|"))
+    ) or (bool(calls) and working(calls[-1]))
     allowed = {name for step in required for name in step.split("|")} | set(
         case["allow"]
     )
@@ -582,12 +588,12 @@ def percentile(values: list[int], share: float) -> int:
 
 
 def delegated(record: dict[str, Any]) -> bool:
-    return any(call["name"] == "delegate" for call in record["calls"])
+    return any(call["name"] == "ask_agent" for call in record["calls"])
 
 
 def may_delegate(record: dict[str, Any]) -> bool:
     steps = [*record["expect_calls"], *record["allow"]]
-    return any("delegate" in step.split("|") for step in steps)
+    return any("ask_agent" in step.split("|") for step in steps)
 
 
 def silent_misfire(record: dict[str, Any]) -> bool:
@@ -687,7 +693,7 @@ def summary(records: list[dict[str, Any]]) -> dict[str, Any]:
         "delegates_while_waiting": sum(
             record.get("waiting", False)
             and any(
-                call["name"] == "delegate" and call["by"] != "gate"
+                call["name"] == "ask_agent" and call["by"] != "gate"
                 for call in record["calls"]
             )
             for record in records
@@ -877,6 +883,14 @@ async def model_turn(
                     ),
                 ]
             )
+        if all(working(call) for call in calls[-len(step) :]):
+            raw = {
+                "final": result.text,
+                "texts": raw_texts,
+                "retries": retries,
+                "plain_errors": plain_errors,
+            }
+            return calls, kept, texts, raw
     return (
         calls,
         None,
@@ -933,12 +947,12 @@ async def event_turn(
             [
                 llm.FunctionCall(
                     call_id=call_id,
-                    name="delegate",
-                    arguments=json.dumps({"task": task.text}, ensure_ascii=False),
+                    name="ask_agent",
+                    arguments=json.dumps({"text": task.text}, ensure_ascii=False),
                 ),
                 llm.FunctionCallOutput(
                     call_id=call_id,
-                    name="delegate",
+                    name="ask_agent",
                     output=result_outcome(task),
                     is_error=task.status != TaskStatus.SUCCEEDED,
                 ),
@@ -983,9 +997,9 @@ async def ask_gate(
 def gate_turn(
     case: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], str, list[str], dict[str, Any]]:
-    arguments = json.dumps({"task": case["user"]}, ensure_ascii=False)
-    output = Mocks(case)("delegate", {"task": case["user"]})
-    call = call_record("delegate", arguments, output, by="gate")
+    arguments = json.dumps({"text": case["user"]}, ensure_ascii=False)
+    output = Mocks(case)("ask_agent", {"text": case["user"]})
+    call = call_record("ask_agent", arguments, output, by="gate")
     final = FAILED_PHRASE if "error" in output else PHRASES[0]
     return [call], final, [], {"final": final, "texts": []}
 

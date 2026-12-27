@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from voca.conversation.glue import Entry, Glued, glue
 
 FRAGMENT = Entry(
@@ -8,15 +10,15 @@ FRAGMENT = Entry(
 CUT = Entry("a1", "message", role="assistant", text="Сейчас", interrupted=True)
 
 
-def not_sent(call_id: str) -> list[Entry]:
+def not_sent(call_id: str, name: str = "delegate") -> list[Entry]:
     output = json.dumps({"id": "t1", "event": "not_sent"})
     return [
-        Entry(call_id, "function_call", call_id=call_id, name="delegate"),
+        Entry(call_id, "function_call", call_id=call_id, name=name),
         Entry(
             f"{call_id}_out",
             "function_call_output",
             call_id=call_id,
-            name="delegate",
+            name=name,
             output=output,
         ),
     ]
@@ -47,8 +49,9 @@ def test_uninterrupted_answer_not_glued() -> None:
     assert glue([FRAGMENT, answer], started_at=101.5, window_s=3.0) is None
 
 
-def test_not_sent_delegate_pair_dropped() -> None:
-    glued = glue([FRAGMENT, *not_sent("c1"), CUT], started_at=101.5, window_s=3.0)
+@pytest.mark.parametrize("name", ["delegate", "ask_agent"])
+def test_not_sent_delegate_pair_dropped(name: str) -> None:
+    glued = glue([FRAGMENT, *not_sent("c1", name), CUT], started_at=101.5, window_s=3.0)
     assert glued is not None
     assert glued.drop == frozenset({"u1", "c1", "c1_out", "a1"})
 

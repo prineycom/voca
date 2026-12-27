@@ -4,6 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from livekit.agents import APIConnectionError, llm
 from livekit.agents.llm import LLMError
 from livekit.agents.metrics import LLMMetrics
@@ -433,8 +434,9 @@ def test_tool_message_order() -> None:
     assert second == {**first, "status": "done"}
 
 
-def test_tool_skips_delegate() -> None:
-    cards, sent = tool_run(started("c1", "delegate", '{"task": "x"}'), ended("c1"))
+@pytest.mark.parametrize("name", ["delegate", "ask_agent"])
+def test_tool_skips_delegate(name: str) -> None:
+    cards, sent = tool_run(started("c1", name, '{"task": "x"}'), ended("c1"))
     assert [json.loads(text)["type"] for text, _, _ in sent] == ["state"]
     assert cards.calls == {}
 

@@ -415,6 +415,10 @@ class DelegationAgent(BaseModel):
     card_url: str = Field(min_length=1)
     token_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
     url: str = ""
+    context: str = Field(default="", pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+
+    def context_id(self) -> str:
+        return self.context or f"voca-{self.name}"
 
 
 class DelegationConfig(BaseModel):
@@ -425,6 +429,7 @@ class DelegationConfig(BaseModel):
     approval_timeout_s: float = Field(default=300.0, gt=0)
     approval_reminder_s: float = Field(default=60.0, ge=0)
     answer_timeout_s: float = Field(default=300.0, gt=0)
+    reply_wait_s: float = Field(default=8.0, ge=0)
     agents: list[DelegationAgent] = []
 
     @field_validator("path")
@@ -471,7 +476,7 @@ class ActivationConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
-    names: list[str] = ["джарвис", "jarvis"]
+    names: list[str] = ["приней", "priney", "приня"]
     call_threshold: float = Field(default=0.7, ge=0, le=1)
     stop_phrases: list[str] = [
         "отбой",
