@@ -197,6 +197,19 @@ def test_call_case_names() -> None:
     assert top["false_mention"] == 1
 
 
+def test_wait_request_end_cases() -> None:
+    cases = [
+        case
+        for case in CORPUS["cases"]
+        if case.get("note", "").startswith("VOCA-107: ") and "route" in case
+    ]
+    assert [case["id"] for case in cases] == [
+        f"d{number}" for number in range(517, 525)
+    ]
+    assert sum(case["route"] == ["end"] for case in cases) == 5
+    assert sum("end" not in case["route"] for case in cases) == 3
+
+
 def test_stream_cases_read_the_request() -> None:
     items = bench.calls("stream", CORPUS)
     ids = [item["id"] for item, _, _ in items]
