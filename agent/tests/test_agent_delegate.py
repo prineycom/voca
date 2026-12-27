@@ -39,6 +39,7 @@ from voca.conversation.agent import (
     clip,
     events_prompt,
     last_message_at,
+    legacy_asks,
     notification_view,
     question_prompt,
     records,
@@ -486,6 +487,7 @@ class Stand:
         route_threshold: float | None = None,
         skill_model: Summarizer | None = None,
         agents: Sequence[tuple[str, str]] | None = None,
+        reply_wait_s: float = 0.0,
     ) -> None:
         directory = tmp_path / "instructions"
         shutil.copytree(EXAMPLE, directory, dirs_exist_ok=True)
@@ -515,6 +517,7 @@ class Stand:
             route_threshold=route_threshold,
             skills=SkillsTool(directory / "skills", SkillLimits()),
             skill_model=skill_model,
+            reply_wait_s=reply_wait_s,
             **({} if agents is None else {"agents": agents}),
         )
         self.service.on_change = self.agent.on_task_change
@@ -574,8 +577,10 @@ def test_delegate_returns_at_once(tmp_path: Path) -> None:
         session = FakeSession()
         stand.start(session)
         stand.open()
-        reply = await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         assert reply.reply_required is False
         assert stand.repo.tasks["call-1"].status == TaskStatus.RUNNING
         assert stand.backend.posts == [("call-1", "сделай")]
@@ -584,7 +589,8 @@ def test_delegate_returns_at_once(tmp_path: Path) -> None:
         assert {row["delivered"] for row in rows} == {False}
         await settle()
         assert session.calls == [
-            ("Поручил Hermes: «сделай». Сообщу результат.", True, False)
+            ("Спросил Hermes: «сделай».", True, False),
+            ("Hermes взялся за это, скажу, когда закончит.", True, False),
         ]
         await stand.agent.stop_delegation()
 
@@ -601,16 +607,18 @@ def schemas(agent: VocaAgent) -> list[dict[str, Any]]:
     return found
 
 
-def test_delegate_schema_single_agent(tmp_path: Path) -> None:
+def test_ask_schema_single_agent(tmp_path: Path) -> None:
     plain = schemas(Stand(tmp_path).agent)
-    assert any(item["function"]["name"] == "delegate" for item in plain)
+    (ask,) = [item for item in plain if item["function"]["name"] == "ask_agent"]
+    assert set(ask["function"]["parameters"]["properties"]) == {"text"}
+    assert not any(item["function"]["name"] == "delegate" for item in plain)
     assert schemas(Stand(tmp_path, agents=()).agent) == plain
     one = Stand(tmp_path, agents=[("hermes", "Hermes agent.")]).agent
     assert schemas(one) == plain
     assert one.chat_ctx.copy().items == Stand(tmp_path).agent.chat_ctx.copy().items
 
 
-def test_delegate_many_agents(tmp_path: Path) -> None:
+def test_ask_many_agents(tmp_path: Path) -> None:
     async def main() -> None:
         stand = Stand(
             tmp_path,
@@ -623,19 +631,23 @@ def test_delegate_many_agents(tmp_path: Path) -> None:
         tools = [
             tool
             for tool in stand.agent.tools
-            if isinstance(tool, llm.FunctionTool) and tool.id == "delegate"
+            if isinstance(tool, llm.FunctionTool) and tool.id == "ask_agent"
         ]
         assert len(tools) == 1
+        assert not any(
+            isinstance(tool, llm.FunctionTool) and tool.id == "delegate"
+            for tool in stand.agent.tools
+        )
         (tool,) = tools
         schema = llm.utils.build_legacy_openai_schema(tool)["function"]
-        assert set(schema["parameters"]["properties"]) == {"task", "agent"}
+        assert set(schema["parameters"]["properties"]) == {"text", "agent"}
         assert "hermes — Hermes agent. Умения: Код." in schema["description"]
         assert "mypi — Задачи mypi." in schema["description"]
         assert "без него — hermes" in schema["description"]
         stand.start(FakeSession())
         stand.open()
         reply = await asyncio.wait_for(tool(ctx("call-1"), "сделай", "mypi"), 1)
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         assert stand.repo.tasks["call-1"].agent == "mypi"
         assert second.posts == [("call-1", "сделай")]
         assert stand.backend.posts == []
@@ -659,7 +671,7 @@ def test_delegate_starts_follow(tmp_path: Path) -> None:
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         stand.start(FakeSession())
         stand.open()
-        await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
+        await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "сделай"), 1)
         await until(lambda: ("run_1", None) in stand.backend.follows)
         await stand.agent.stop_delegation()
 
@@ -683,7 +695,7 @@ def test_steps_silent(tmp_path: Path) -> None:
         ]
         stand.start(FakeSession())
         stand.open()
-        await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
+        await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "сделай"), 1)
         await until(lambda: bool(stand.repo.steps.get("call-1")))
         await settle()
         [step] = await stand.repo.list_steps("call-1")
@@ -721,7 +733,7 @@ def test_delegate_holds_while_user_speaks(tmp_path: Path) -> None:
         stand.start(session)
         stand.open()
         user_state(stand.agent, "listening", "speaking")
-        call = asyncio.ensure_future(stand.agent.delegate(ctx("call-1"), "сделай"))
+        call = asyncio.ensure_future(stand.agent.ask_agent(ctx("call-1"), "сделай"))
         await asyncio.sleep(0.1)
         assert not call.done()
         assert stand.backend.posts == []
@@ -735,7 +747,7 @@ def test_delegate_holds_while_user_speaks(tmp_path: Path) -> None:
         assert not call.done()
         reply = await asyncio.wait_for(call, 1)
         assert asyncio.get_running_loop().time() - final >= 0.05
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         assert stand.backend.posts == [("call-1", "сделай")]
         await stand.agent.stop_delegation()
 
@@ -749,7 +761,7 @@ def test_delegate_not_sent_after_final_when_turn_interrupted(tmp_path: Path) -> 
         stand.start(session)
         stand.open()
         turn = FakeTurn()
-        call = asyncio.ensure_future(stand.agent.delegate(ctx("call-1", turn), "x"))
+        call = asyncio.ensure_future(stand.agent.ask_agent(ctx("call-1", turn), "x"))
         user_state(stand.agent, "listening", "speaking")
         user_state(stand.agent, "speaking", "listening")
         await asyncio.sleep(0.1)
@@ -780,10 +792,12 @@ def test_delegate_without_continuation_keeps_delay(tmp_path: Path) -> None:
         user_state(stand.agent, "speaking", "listening")
         transcribed(stand.agent, "сделай")
         quiet = asyncio.get_running_loop().time()
-        reply = await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
         waited = asyncio.get_running_loop().time() - quiet
         assert 0.05 <= waited < 0.5
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         await stand.agent.stop_delegation()
 
     asyncio.run(main())
@@ -804,9 +818,11 @@ def test_delegate_final_wait_bounded(
         user_state(stand.agent, "listening", "speaking")
         user_state(stand.agent, "speaking", "listening")
         quiet = asyncio.get_running_loop().time()
-        reply = await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
         assert asyncio.get_running_loop().time() - quiet >= 0.1
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         await stand.agent.stop_delegation()
 
     asyncio.run(main())
@@ -833,7 +849,7 @@ def test_dropped_noise_releases_hold(
         session = FakeSession()
         stand.start(session)
         stand.open()
-        call = asyncio.ensure_future(stand.agent.delegate(ctx("call-1"), "сделай"))
+        call = asyncio.ensure_future(stand.agent.ask_agent(ctx("call-1"), "сделай"))
         user_state(stand.agent, "listening", "speaking")
         user_state(stand.agent, "speaking", "listening")
         await asyncio.sleep(0.1)
@@ -851,7 +867,7 @@ def test_dropped_noise_releases_hold(
         reply = await asyncio.wait_for(call, 2)
         waited = asyncio.get_running_loop().time() - dropped
         assert 0.04 <= waited < 1.0
-        assert json.loads(reply.output) == {"id": "call-1", "event": "submitted"}
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
         await stand.agent.stop_delegation()
 
     asyncio.run(main())
@@ -865,7 +881,7 @@ def test_delegate_not_sent_when_turn_interrupted(tmp_path: Path) -> None:
         stand.open()
         user_state(stand.agent, "listening", "speaking")
         turn = FakeTurn()
-        call = asyncio.ensure_future(stand.agent.delegate(ctx("call-1", turn), "x"))
+        call = asyncio.ensure_future(stand.agent.ask_agent(ctx("call-1", turn), "x"))
         await asyncio.sleep(0.02)
         turn.interrupt()
         reply = await asyncio.wait_for(call, 1)
@@ -897,8 +913,8 @@ def test_delegate_unavailable_marks_delivered(
         session = FakeSession()
         stand.start(session)
         stand.open()
-        with pytest.raises(ToolError, match="Делегирование сейчас недоступно"):
-            await stand.agent.delegate(ctx("call-1"), "сделай")
+        with pytest.raises(ToolError, match="Связь с агентом сейчас недоступна"):
+            await stand.agent.ask_agent(ctx("call-1"), "сделай")
         task = stand.repo.tasks["call-1"]
         assert task.status == status
         assert task.error == "unavailable"
@@ -920,13 +936,13 @@ def test_delivery_waits_for_presence_and_history(tmp_path: Path) -> None:
         ]
         session = FakeSession()
         stand.start(session)
-        await stand.agent.delegate(ctx("call-1"), "сделай")
+        await stand.agent.ask_agent(ctx("call-1"), "сделай")
         await until(lambda: stand.repo.tasks["call-1"].status == TaskStatus.SUCCEEDED)
         await settle()
-        assert len(session.calls) == 1
+        assert len(session.calls) == 2
         stand.agent.set_present(True)
         await settle()
-        assert len(session.calls) == 1
+        assert len(session.calls) == 2
         stand.history.set()
         await until(lambda: len(session.replies) == 1)
         assert session.replies[0][1] == "none"
@@ -975,7 +991,7 @@ def test_no_delivery_without_active_device(tmp_path: Path) -> None:
         stand.start(session)
         device.left("user-a")
         del room.remote_participants["user-a"]
-        await stand.agent.delegate(ctx("call-1"), "сделай")
+        await stand.agent.ask_agent(ctx("call-1"), "сделай")
         await until(lambda: stand.repo.tasks["call-1"].status == TaskStatus.SUCCEEDED)
         await settle()
         assert session.replies == []
@@ -1219,8 +1235,8 @@ def check_result(agent: VocaAgent, task: Task, outcome: dict[str, str]) -> None:
     call, output = results(agent)
     assert isinstance(call, llm.FunctionCall)
     assert isinstance(output, llm.FunctionCallOutput)
-    assert call.name == "delegate"
-    assert json.loads(call.arguments) == {"task": task.text}
+    assert call.name == "ask_agent"
+    assert json.loads(call.arguments) == {"text": task.text}
     assert output.call_id == call.call_id
     assert json.loads(output.output) == outcome
 
@@ -1456,7 +1472,7 @@ def test_stop_delegation_cancels(tmp_path: Path) -> None:
         stand = Stand(tmp_path)
         stand.backend.created = ["run_1"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
-        await stand.agent.delegate(ctx("call-1"), "сделай")
+        await stand.agent.ask_agent(ctx("call-1"), "сделай")
         stand.agent.start_recover()
         stand.start(FakeSession())
         await settle()
@@ -1476,7 +1492,7 @@ def test_no_background_after_stop_delegation(tmp_path: Path) -> None:
         stand.backend.created = ["run_1"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         await stand.agent.stop_delegation()
-        assert await stand.agent.delegate(ctx("call-1"), "сделай")
+        assert await stand.agent.ask_agent(ctx("call-1"), "сделай")
         stand.agent.start_recover()
         stand.start(FakeSession())
         assert stand.agent.background == set()
@@ -1636,10 +1652,12 @@ def test_delegate_speaks_task_text(tmp_path: Path) -> None:
         stand.start(session)
         stand.open()
         text = "Найди расписание автобусов из Лединци в Нови Сад"
-        reply = await stand.agent.delegate(ctx("call-1"), text)
+        reply = await stand.agent.ask_agent(ctx("call-1"), text)
         assert reply.reply_required is False
-        ack = f"Поручил Hermes: «{text}». Сообщу результат."
-        assert session.calls == [(ack, True, False)]
+        assert session.calls == [
+            (f"Спросил Hermes: «{text}».", True, False),
+            ("Hermes взялся за это, скажу, когда закончит.", True, False),
+        ]
         assert "Поручение принято" not in reply.output
         await stand.agent.stop_delegation()
 
@@ -1654,10 +1672,10 @@ def test_delegate_asks_model_when_not_spoken(
         stand.backend.created = ["run_1", "run_2"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         stand.backend.runs["run_2"] = [RunState("run_2", TaskStatus.RUNNING)]
-        reply = await stand.agent.delegate(ctx("call-1"), "сделай")
+        reply = await stand.agent.ask_agent(ctx("call-1"), "сделай")
         assert reply.reply_required is True
         stand.start(FakeSession(closing=True))
-        reply = await stand.agent.delegate(ctx("call-2"), "сделай")
+        reply = await stand.agent.ask_agent(ctx("call-2"), "сделай")
         assert reply.reply_required is True
         await stand.agent.stop_delegation()
 
@@ -1691,7 +1709,7 @@ def test_event_record_not_in_context(tmp_path: Path) -> None:
         "function_call_output",
         "message",
     ]
-    assert found[0].text.startswith("delegate(")
+    assert found[0].text.startswith("ask_agent(")
     assert found[2].role == "assistant"
     assert found[2].text == REPLY
     assert last_message_at(agent.chat_ctx) == items[-1].created_at
@@ -2089,7 +2107,7 @@ def test_route_work_delegates_without_model(
             "Пользователь: Привет",
             "VOCA: Здравствуйте.",
             "",
-            "Открытые поручения:",
+            "Открытые задачи:",
             "- old — Собери отчёт — waiting_approval",
         ]
         assert session.events[0] == ("run", "run_1")
@@ -2100,10 +2118,10 @@ def test_route_work_delegates_without_model(
         assert items[-3] is message
         call, output = items[-2], items[-1]
         assert call.type == "function_call" and output.type == "function_call_output"
-        assert (call.id, call.call_id, call.name) == (key, key, "delegate")
-        assert json.loads(call.arguments) == {"task": WORK_TEXT}
+        assert (call.id, call.call_id, call.name) == (key, key, "ask_agent")
+        assert json.loads(call.arguments) == {"text": WORK_TEXT}
         assert (output.id, output.call_id) == (f"{key}_output", key)
-        assert json.loads(output.output) == {"id": key, "event": "submitted"}
+        assert json.loads(output.output) == {"id": key, "event": "working"}
         assert not output.is_error
         assert message.created_at < call.created_at < output.created_at
         assert archived == [message, call, output]
@@ -2151,7 +2169,7 @@ def test_route_unavailable_says_failed_phrase(
         assert output.is_error
         assert json.loads(output.output) == {
             "id": key,
-            "error": "Делегирование сейчас недоступно",
+            "error": "Связь с агентом сейчас недоступна",
         }
         assert len(archived) == 3
         assert [(row["action"], row["id"]) for row in routed_rows(stand)] == [
@@ -2354,6 +2372,7 @@ def test_route_phrase_not_repeated(
         stand.backend.created = ["run_1", "run_2"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         stand.backend.runs["run_2"] = [RunState("run_2", TaskStatus.RUNNING)]
+        stand.backend.steer_error = NotSteerable("run_1")
         for _ in range(5):
             assert await route_turn(stand.agent, said(WORK_TEXT))
             assert await route_turn(stand.agent, said(other))
@@ -3416,9 +3435,10 @@ def test_reply_after_delegate_phrase_not_answered(
         stand.backend.created = ["run_1"]
         stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
         stand.agent.speaker = cast(AgentSession[Any], session)
-        await asyncio.wait_for(stand.agent.delegate(ctx("call-1"), "сделай"), 1)
+        await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "сделай"), 1)
         assert session.calls == [
-            ("Поручил Hermes: «сделай». Сообщу результат.", True, False)
+            ("Спросил Hermes: «сделай».", True, False),
+            ("Hermes взялся за это, скажу, когда закончит.", True, False),
         ]
         assert not await route_turn(stand.agent, said("Да"))
         assert ("Да", "answer") not in sorter.seen
@@ -3581,3 +3601,263 @@ def test_noise_dropped_without_waiting(
         assert sorter.seen == [("Второй.", "plain")]
 
     asyncio.run(main())
+
+
+ASKED = ("Спросил Hermes: «сделай».", True, False)
+WORKING = ("Hermes взялся за это, скажу, когда закончит.", True, False)
+
+
+def test_ask_answered_in_window(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [
+            RunState("run_1", TaskStatus.RUNNING),
+            RunState("run_1", TaskStatus.SUCCEEDED, result="Сорок два."),
+        ]
+        session = FakeSession()
+        stand.start(session)
+        stand.open()
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {
+            "id": "call-1",
+            "event": "answered",
+            "answer": "Сорок два.",
+        }
+        assert reply.reply_required is True
+        assert stand.repo.tasks["call-1"].delivered_at is not None
+        await settle()
+        assert stand.agent.queue.empty()
+        assert session.replies == []
+        assert session.calls == [ASKED]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_failed_in_window(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [
+            RunState("run_1", TaskStatus.RUNNING),
+            RunState("run_1", TaskStatus.FAILED, error="timeout"),
+        ]
+        session = FakeSession()
+        stand.start(session)
+        stand.open()
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {
+            "id": "call-1",
+            "event": "failed",
+            "error": "не дождался результата",
+        }
+        assert reply.reply_required is True
+        assert stand.repo.tasks["call-1"].delivered_at is not None
+        await settle()
+        assert session.replies == []
+        assert session.calls == [ASKED]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_working_after_window(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=0.05)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
+        session = FakeSession()
+        stand.start(session)
+        stand.open()
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
+        assert reply.reply_required is False
+        await settle()
+        assert session.calls == [ASKED, WORKING]
+        assert stand.repo.tasks["call-1"].delivered_at is None
+        stand.backend.runs["run_1"] = [
+            RunState("run_1", TaskStatus.SUCCEEDED, result="Ответ.")
+        ]
+        await until(lambda: len(session.replies) == 1)
+        await asyncio.sleep(0.05)
+        await settle()
+        assert len(session.replies) == 1
+        assert "Ответ." in session.replies[0][0]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_after_window_not_lost(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
+        session = FakeSession()
+        stand.start(session)
+
+        async def late(key: str, handle: Any) -> Task | None:
+            running = stand.repo.tasks[key]
+            stand.repo.tasks[key] = replace(
+                running, status=TaskStatus.SUCCEEDED, result="Поздно."
+            )
+            return running
+
+        stand.agent._await_reply = late  # type: ignore[method-assign]
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
+        assert "call-1" not in stand.agent.in_tool
+        assert "call-1" in stand.agent.queued
+        assert stand.repo.tasks["call-1"].delivered_at is None
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_interrupted_in_window(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
+        session = FakeSession()
+        stand.start(session)
+        stand.open()
+        turn = FakeTurn()
+        call = asyncio.ensure_future(
+            stand.agent.ask_agent(ctx("call-1", turn), "сделай")
+        )
+        await until(lambda: "call-1" in stand.agent.replies)
+        turn.interrupt()
+        reply = await asyncio.wait_for(call, 1)
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
+        assert reply.reply_required is False
+        await settle()
+        assert session.calls == [ASKED]
+        assert stand.repo.tasks["call-1"].delivered_at is None
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_waiting_approval_in_window(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [
+            RunState("run_1", TaskStatus.RUNNING),
+            RunState("run_1", TaskStatus.WAITING_APPROVAL, approval=APPROVAL),
+        ]
+        session = FakeSession()
+        stand.start(session)
+        reply = await asyncio.wait_for(
+            stand.agent.ask_agent(ctx("call-1"), "сделай"), 1
+        )
+        assert json.loads(reply.output) == {
+            "id": "call-1",
+            "event": "waiting_approval",
+        }
+        assert reply.reply_required is False
+        await until(lambda: any(k.startswith("approval:") for k in stand.agent.queued))
+        assert WORKING not in session.calls
+        assert session.calls == [ASKED]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_steers_open_run(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path, reply_wait_s=1.0)
+        stand.put(Task("t1", "x", TaskStatus.RUNNING, created_at=1, run_id="run_t1"))
+        session = FakeSession()
+        stand.start(session)
+        reply = await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "ещё"), 1)
+        assert json.loads(reply.output) == {"id": "t1", "event": "steered"}
+        assert reply.reply_required is False
+        assert stand.backend.steers == [("run_t1", "ещё")]
+        assert stand.backend.posts == []
+        assert session.calls == [("Добавил для Hermes: «ещё».", True, False)]
+        rows = [
+            json.loads(line)
+            for line in stand.events.read_text(encoding="utf-8").splitlines()
+        ]
+        steered = [row for row in rows if row["kind"] == "task_steered"]
+        assert [(row["tool_call_id"], row["by"]) for row in steered] == [("t1", "ask")]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_steer_refused_new_run(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path)
+        stand.put(Task("t1", "x", TaskStatus.RUNNING, created_at=1, run_id="run_t1"))
+        stand.backend.steer_error = NotSteerable("run_t1")
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
+        stand.backend.runs["run_t1"] = [RunState("run_t1", TaskStatus.RUNNING)]
+        stand.start(FakeSession())
+        reply = await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "ещё"), 1)
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
+        assert stand.backend.steers == [("run_t1", "ещё")]
+        assert stand.backend.posts == [("call-1", "ещё")]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_ask_not_into_waiting_run(tmp_path: Path) -> None:
+    async def main() -> None:
+        stand = Stand(tmp_path)
+        stand.put(asking("a1"))
+        stand.backend.created = ["run_1"]
+        stand.backend.runs["run_1"] = [RunState("run_1", TaskStatus.RUNNING)]
+        stand.start(FakeSession())
+        reply = await asyncio.wait_for(stand.agent.ask_agent(ctx("call-1"), "ещё"), 1)
+        assert json.loads(reply.output) == {"id": "call-1", "event": "working"}
+        assert stand.backend.steers == []
+        assert stand.backend.posts == [("call-1", "ещё")]
+        await stand.agent.stop_delegation()
+
+    asyncio.run(main())
+
+
+def test_legacy_delegate_pairs_survive_restore(tmp_path: Path) -> None:
+    ctx = llm.ChatContext.empty()
+    ctx.add_message(role="user", content="Почини тесты")
+    ctx.insert(
+        [
+            llm.FunctionCall(
+                id="delivery_a",
+                call_id="delivery_a",
+                name="delegate",
+                arguments=json.dumps({"task": "Почини тесты"}, ensure_ascii=False),
+            ),
+            llm.FunctionCallOutput(
+                id="delivery_a_output",
+                call_id="delivery_a",
+                name="delegate",
+                output='{"status": "succeeded", "result": "Все 212 тестов проходят."}',
+                is_error=False,
+            ),
+        ]
+    )
+    restored = llm.ChatContext.from_dict(ctx.to_dict(exclude_timestamp=False))
+    agent = Stand(tmp_path, chat_ctx=legacy_asks(restored)).agent
+    items = {item.id: item for item in agent.chat_ctx.items}
+    call = items["delivery_a"]
+    output = items["delivery_a_output"]
+    assert call.type == "function_call" and output.type == "function_call_output"
+    assert call.name == output.name == "ask_agent"
+    assert json.loads(call.arguments) == {"text": "Почини тесты"}
+    assert "212" in output.output
+    assert legacy_asks(llm.ChatContext.empty()).items == []

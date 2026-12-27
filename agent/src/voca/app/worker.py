@@ -44,7 +44,7 @@ from voca.clientio.cards import CardState
 from voca.clientio.history import HistoryChannel, send_on_wait
 from voca.clientio.metrics import bind_metrics
 from voca.config import Settings, config_path
-from voca.conversation.agent import VocaAgent, records
+from voca.conversation.agent import VocaAgent, legacy_asks, records
 from voca.conversation.instructions import InstructionError, InstructionLoader
 from voca.conversation.memory_keeper import MemoryKeeper
 from voca.conversation.skills import skipped_rows
@@ -108,7 +108,7 @@ async def entrypoint(ctx: JobContext) -> None:
             "delegation off: no A2A agent (VOCA_HERMES_URL and VOCA_HERMES_KEY, "
             "or [[delegation.agents]])"
         )
-    restored = llm.ChatContext.from_dict(current.context)
+    restored = legacy_asks(llm.ChatContext.from_dict(current.context))
     log.write(
         "session_restored",
         session_id=current.id,
@@ -157,6 +157,7 @@ async def entrypoint(ctx: JobContext) -> None:
         event_silence_s=settings.agent.event_silence_s,
         thresholds=settings.decision.thresholds(),
         approval_timeout_s=settings.delegation.approval_timeout_s,
+        reply_wait_s=settings.delegation.reply_wait_s,
         approval_reminder_s=settings.delegation.approval_reminder_s,
         memory_path=settings.memory.path,
         models=models,

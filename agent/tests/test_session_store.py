@@ -55,14 +55,15 @@ def pair(ctx: llm.ChatContext, n: int) -> list[llm.ChatItem]:
     ]
 
 
-def test_round_trip_keeps_ids_and_order(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["delegate", "ask_agent"])
+def test_round_trip_keeps_ids_and_order(tmp_path: Path, name: str) -> None:
     path = tmp_path / "sessions.sqlite3"
     ctx = llm.ChatContext()
     ctx.add_message(role="system", content=["rules"])
     user = ctx.add_message(role="user", content=["Привет"])
-    call = llm.FunctionCall(call_id="c1", name="delegate", arguments='{"task": "x"}')
+    call = llm.FunctionCall(call_id="c1", name=name, arguments='{"task": "x"}')
     result = llm.FunctionCallOutput(
-        call_id="c1", name="delegate", output="failed", is_error=True
+        call_id="c1", name=name, output="failed", is_error=True
     )
     ctx.insert([call, result])
     assistant = ctx.add_message(
@@ -359,13 +360,14 @@ def test_open_session_times(tmp_path: Path) -> None:
     assert again.compacted_at == 123.0
 
 
-def test_after_reads_user_and_assistant_by_id(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["delegate", "ask_agent"])
+def test_after_reads_user_and_assistant_by_id(tmp_path: Path, name: str) -> None:
     path = tmp_path / "s.sqlite3"
     store, rec = recorder(path)
     for row in (
         ArchiveRow("user", "u1", 1.0, None, None, "вопрос", {}),
         ArchiveRow("assistant", "a1", 2.0, None, None, "ответ", {}),
-        ArchiveRow("tool_call", "t1", 3.0, "c1", "delegate", "{}", {}),
+        ArchiveRow("tool_call", "t1", 3.0, "c1", name, "{}", {}),
         ArchiveRow("tool_result", "r1", 4.0, "c1", None, "итог", {}),
         ArchiveRow("summary", "s1", 5.0, None, None, "пересказ", {}),
         ArchiveRow("user", "u2", 6.0, None, None, "ещё", {}),
@@ -388,14 +390,15 @@ def test_after_reads_user_and_assistant_by_id(tmp_path: Path) -> None:
     store.close()
 
 
-def test_last_id_is_newest_user_or_assistant(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["delegate", "ask_agent"])
+def test_last_id_is_newest_user_or_assistant(tmp_path: Path, name: str) -> None:
     path = tmp_path / "s.sqlite3"
     store, rec = recorder(path)
     assert store.last_id() == 0
     for row in (
         ArchiveRow("user", "u1", 1.0, None, None, "вопрос", {}),
         ArchiveRow("assistant", "a1", 2.0, None, None, "ответ", {}),
-        ArchiveRow("tool_call", "t1", 3.0, "c1", "delegate", "{}", {}),
+        ArchiveRow("tool_call", "t1", 3.0, "c1", name, "{}", {}),
     ):
         rec.add_row(row)
     rec.flush({"items": []})

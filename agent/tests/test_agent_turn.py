@@ -1367,13 +1367,13 @@ def test_hook_glues_fragment(tmp_path: Path) -> None:
 def test_hook_glue_drops_not_sent_delegate(tmp_path: Path) -> None:
     ctx = fragment_ctx()
     ctx.items.append(
-        llm.FunctionCall(id="call", call_id="c1", name="delegate", arguments="{}")
+        llm.FunctionCall(id="call", call_id="c1", name="ask_agent", arguments="{}")
     )
     ctx.items.append(
         llm.FunctionCallOutput(
             id="out",
             call_id="c1",
-            name="delegate",
+            name="ask_agent",
             output=json.dumps({"id": "c1", "event": "not_sent"}),
             is_error=False,
         )

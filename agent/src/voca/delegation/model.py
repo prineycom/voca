@@ -67,6 +67,10 @@ ALLOWED: dict[TaskStatus, frozenset[TaskStatus]] = {
     TaskStatus.FAILED: frozenset(),
 }
 
+ASK_TOOL = "ask_agent"
+LEGACY_ASK_TOOL = "delegate"
+ASK_TOOLS = frozenset({ASK_TOOL, LEGACY_ASK_TOOL})
+
 UNAVAILABLE = "unavailable"
 TIMEOUT = "timeout"
 LOST_BEFORE_LAUNCH = "lost before launch"
