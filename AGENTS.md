@@ -494,7 +494,10 @@ them into the `ruaccent` package of `agent/.venv`; it is idempotent, and
 `VOCA_DECISION_MODEL` (LiquidAI `d1-2B-Q4_K_M.gguf`, in `SHA256SUMS`) and that
 port `VOCA_DECISION_PORT` (8086) is free; with `--check` it stops there.
 Otherwise it `exec`s llama-server with `--alias d1-2B`, `127.0.0.1:8086`,
-`-c 2048`, `--parallel 1`, `-t $VOCA_DECISION_THREADS` (4), `-ngl
+`-c 2048`, `-ub 2048` (the physical batch equals the context, so a decision
+request of any length fits one batch; with the default 512 llama-server
+answered 500 for a 521-token request and the agent took the reply for a call,
+VOCA-107), `--parallel 1`, `-t $VOCA_DECISION_THREADS` (4), `-ngl
 $VOCA_DECISION_NGL` (99: the GPU; `0` runs it on the CPU) and `--cache-ram
 256`. The agent calls `POST /v1/systemone` for the reply sorter and the notification stream.
 
