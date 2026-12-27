@@ -133,7 +133,7 @@ Scripts:
   fixture skill through `SkillsTool`, an unknown name with `error`, and
   `skill_write` with a minimal answer (VOCA-95); the bench does not check
   writing skills. A scenario whose `calls` are all tools of
-  `SILENT_TOOLS` (`unload_models`, `mute_microphone`; the code
+  `SILENT_TOOLS` (`unload_models`, `mute_microphone`, `wait_for_name`; the code
   speaks the phrase, the model stays silent) passes with an empty final, and
   such a final is not counted in `empty_finals`. `--mode model` runs every scenario through the
   main model (up to six calls); `--mode gate` (the

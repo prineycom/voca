@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,6 +20,7 @@ from tests.test_agent_approval import (
     until,
     waiting,
 )
+from tests.test_agent_models import tool_ctx
 from tests.test_agent_tools import FakeBrowser
 from tests.test_agent_turn import (
     SORTER_PROMPT,
@@ -920,6 +922,44 @@ def test_button_leaves_talk(tmp_path: Path) -> None:
         "from": "talk",
         "to": "wait",
         "by": "button",
+    }
+
+
+def test_tool_waits_from_talk(tmp_path: Path) -> None:
+    gate = Gate()
+    agent, _, events, _ = make_agent(tmp_path, **ACTIVE, sleep=gate.sleep)
+    session = FakeSession()
+
+    async def main() -> llm.ToolResult:
+        agent._set_mode("talk", "call")
+        return await agent.wait_for_name(tool_ctx(session))
+
+    result = asyncio.run(main())
+    assert session.calls == [(WAIT_TEXT, True, False)]
+    assert result.reply_required is False
+    assert json.loads(str(result.output)) == {"event": "waiting"}
+    assert agent.mode == "wait"
+    assert agent.idle_task is None
+    assert modes(events)[-1] == {
+        "kind": "mode",
+        "from": "talk",
+        "to": "wait",
+        "by": "tool",
+    }
+
+
+def test_tool_waits_from_off(tmp_path: Path) -> None:
+    agent, _, events, _ = make_agent(tmp_path)
+    session = FakeSession()
+    assert agent.mode == "off"
+    asyncio.run(agent.wait_for_name(tool_ctx(session)))
+    assert session.calls == [(WAIT_TEXT, True, False)]
+    assert agent.mode == "wait"
+    assert modes(events)[-1] == {
+        "kind": "mode",
+        "from": "off",
+        "to": "wait",
+        "by": "tool",
     }
 
 

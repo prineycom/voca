@@ -3171,6 +3171,15 @@ class VocaAgent(Agent):
             json.dumps(output, ensure_ascii=False), reply_required=False
         )
 
+    @function_tool
+    async def wait_for_name(self, context: RunContext[Any]) -> llm.ToolResult:
+        """Перейти в ожидание обращения по имени, когда пользователь просит подождать, пока он позовёт: «жди обращения», «подожди, пока позову», «жди имени». Ничего не говори до и после вызова: агент скажет сам. Не обещай ждать обращения без этого вызова."""
+        self._say_code(context.session, WAIT_TEXT)
+        self._set_mode("wait", "tool")
+        return llm.ToolResult(
+            json.dumps({"event": "waiting"}, ensure_ascii=False), reply_required=False
+        )
+
     async def _leave(self, session: AgentSession[Any]) -> NoReturn:
         if self.browser is None or not self.browser.connected():
             reason = BROWSER_UNAVAILABLE if self.browser is None else NOT_LINKED

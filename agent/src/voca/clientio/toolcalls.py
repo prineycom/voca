@@ -14,6 +14,7 @@ PLAIN = {
     "delegate": "Поручение Hermes",
     "mute_microphone": "Микрофон · выключение",
     "leave_room": "Отключение от комнаты",
+    "wait_for_name": "Ожидание имени",
 }
 KEYED = {
     "get_time": ("Время", ("timezone",)),
