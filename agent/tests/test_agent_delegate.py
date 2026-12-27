@@ -39,6 +39,7 @@ from voca.conversation.agent import (
     clip,
     events_prompt,
     last_message_at,
+    legacy_asks,
     notification_view,
     question_prompt,
     records,
@@ -3828,3 +3829,35 @@ def test_ask_not_into_waiting_run(tmp_path: Path) -> None:
         await stand.agent.stop_delegation()
 
     asyncio.run(main())
+
+
+def test_legacy_delegate_pairs_survive_restore(tmp_path: Path) -> None:
+    ctx = llm.ChatContext.empty()
+    ctx.add_message(role="user", content="Почини тесты")
+    ctx.insert(
+        [
+            llm.FunctionCall(
+                id="delivery_a",
+                call_id="delivery_a",
+                name="delegate",
+                arguments=json.dumps({"task": "Почини тесты"}, ensure_ascii=False),
+            ),
+            llm.FunctionCallOutput(
+                id="delivery_a_output",
+                call_id="delivery_a",
+                name="delegate",
+                output='{"status": "succeeded", "result": "Все 212 тестов проходят."}',
+                is_error=False,
+            ),
+        ]
+    )
+    restored = llm.ChatContext.from_dict(ctx.to_dict(exclude_timestamp=False))
+    agent = Stand(tmp_path, chat_ctx=legacy_asks(restored)).agent
+    items = {item.id: item for item in agent.chat_ctx.items}
+    call = items["delivery_a"]
+    output = items["delivery_a_output"]
+    assert call.type == "function_call" and output.type == "function_call_output"
+    assert call.name == output.name == "ask_agent"
+    assert json.loads(call.arguments) == {"text": "Почини тесты"}
+    assert "212" in output.output
+    assert legacy_asks(llm.ChatContext.empty()).items == []

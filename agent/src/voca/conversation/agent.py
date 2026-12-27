@@ -133,6 +133,7 @@ from voca.delegation.model import (
     ASK_TOOL,
     CANCELLED,
     GATEWAY_RESTART,
+    LEGACY_ASK_TOOL,
     TIMEOUT,
     Choice,
     Task,
@@ -290,6 +291,28 @@ def result_outcome(task: Task, denied: bool = False) -> str:
     if denied:
         outcome["approval"] = "denied"
     return json.dumps(outcome, ensure_ascii=False)
+
+
+def legacy_asks(ctx: llm.ChatContext) -> llm.ChatContext:
+    items: list[llm.ChatItem] = []
+    for item in ctx.items:
+        if item.type == "function_call" and item.name == LEGACY_ASK_TOOL:
+            try:
+                args = json.loads(item.arguments)
+            except ValueError:
+                args = None
+            if isinstance(args, dict) and "task" in args:
+                args["text"] = args.pop("task")
+            arguments = (
+                json.dumps(args, ensure_ascii=False)
+                if isinstance(args, dict)
+                else item.arguments
+            )
+            item = item.model_copy(update={"name": ASK_TOOL, "arguments": arguments})
+        elif item.type == "function_call_output" and item.name == LEGACY_ASK_TOOL:
+            item = item.model_copy(update={"name": ASK_TOOL})
+        items.append(item)
+    return llm.ChatContext(items)
 
 
 def agent_label(name: str) -> str:
