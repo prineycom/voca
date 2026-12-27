@@ -1792,7 +1792,10 @@ class VocaAgent(Agent):
                 self.log.write("wait_drop", stage="name", text=text)
                 self._drop_final()
                 continue
-            if self.sorter is None:
+            if any(word in self.names for word in found):
+                self._set_mode("talk", "name")
+                passed = None
+            elif self.sorter is None:
                 self._set_mode("talk", "call", fallback="disabled")
                 passed = None
             else:

@@ -131,7 +131,7 @@ def test_wait_drops_without_name(tmp_path: Path) -> None:
 
 
 def test_wait_call_activates_plain(tmp_path: Path) -> None:
-    text = "Вока, который час?"
+    text = "Бока, который час?"
     sorter = FakeSorter({text: CALLED})
     agent, events = active_agent(tmp_path, sorter)
 
@@ -155,7 +155,7 @@ def test_wait_call_activates_plain(tmp_path: Path) -> None:
 
 
 def test_wait_call_activates_read(tmp_path: Path) -> None:
-    text = "Вока, что там с задачей?"
+    text = "Бока, что там с задачей?"
     sorter = FakeSorter({text: CALLED})
     stand = Stand(tmp_path, sorter=sorter, agent_kwargs=ACTIVE)
 
@@ -174,8 +174,8 @@ def test_wait_call_activates_read(tmp_path: Path) -> None:
 
 
 def test_wait_other_drops(tmp_path: Path) -> None:
-    other = "Вока сегодня молодец"
-    low = "Вока, ну и ну"
+    other = "Бока сегодня молодец"
+    low = "Бока, ну и ну"
     sorter = FakeSorter(
         {
             other: Sorted("reply", 0.9, 40, call="other", call_confidence=0.9),
@@ -194,7 +194,7 @@ def test_wait_other_drops(tmp_path: Path) -> None:
 
 
 def test_wait_failure_activates(tmp_path: Path) -> None:
-    text = "Вока, привет"
+    text = "Бока, привет"
     agent, events = active_agent(tmp_path, FakeSorter())
     out = asyncio.run(stepped(agent, [final(text)]))
     assert texts(out) == [text]
@@ -211,7 +211,7 @@ def test_wait_failure_activates(tmp_path: Path) -> None:
 
 
 def test_wait_disabled_activates(tmp_path: Path) -> None:
-    text = "Вока, привет"
+    text = "Бока, привет"
     agent, events = active_agent(tmp_path, None)
     out = asyncio.run(through(agent, [final(text)], True))
     assert texts(out) == [text]
@@ -230,6 +230,19 @@ def test_wait_near_name_activates(tmp_path: Path) -> None:
     assert sorter.calls == [True]
 
 
+def test_wait_exact_name_skips_model(tmp_path: Path) -> None:
+    text = "Вока, который час?"
+    sorter = FakeSorter()
+    agent, events = active_agent(tmp_path, sorter)
+    out = asyncio.run(stepped(agent, [final(text)]))
+    assert texts(out) == [text]
+    assert sorter.seen == []
+    assert agent.mode == "talk"
+    assert modes(events) == [
+        {"kind": "mode", "from": "wait", "to": "talk", "by": "name"}
+    ]
+
+
 def test_near_name_only_switches(tmp_path: Path) -> None:
     sorter = FakeSorter({"Бока.": CALLED})
     agent, _ = active_agent(tmp_path, sorter)
@@ -245,7 +258,7 @@ def test_name_only_switches(tmp_path: Path) -> None:
     out = asyncio.run(through(agent, [final("Вока.")], True))
     assert out == []
     assert agent.mode == "talk"
-    assert [row["by"] for row in modes(events)] == ["call"]
+    assert [row["by"] for row in modes(events)] == ["name"]
     assert agent.passed == []
     assert agent.waited is None
 
@@ -721,7 +734,7 @@ def test_announcement_wakes(tmp_path: Path) -> None:
 
 
 def test_sorter_row_without_text_in_wait(tmp_path: Path) -> None:
-    text = "Вока, который час?"
+    text = "Бока, который час?"
     agent, events = active_agent(tmp_path, FakeSorter({text: CALLED}))
 
     async def main() -> None:
