@@ -912,7 +912,7 @@ def test_delegate_unavailable_marks_delivered(
         session = FakeSession()
         stand.start(session)
         stand.open()
-        with pytest.raises(ToolError, match="Делегирование сейчас недоступно"):
+        with pytest.raises(ToolError, match="Связь с агентом сейчас недоступна"):
             await stand.agent.ask_agent(ctx("call-1"), "сделай")
         task = stand.repo.tasks["call-1"]
         assert task.status == status
@@ -2168,7 +2168,7 @@ def test_route_unavailable_says_failed_phrase(
         assert output.is_error
         assert json.loads(output.output) == {
             "id": key,
-            "error": "Делегирование сейчас недоступно",
+            "error": "Связь с агентом сейчас недоступна",
         }
         assert len(archived) == 3
         assert [(row["action"], row["id"]) for row in routed_rows(stand)] == [

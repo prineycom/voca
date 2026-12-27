@@ -66,7 +66,7 @@ def notice_text(count: int) -> str:
 
 
 def reading_text(waiting: Waiting, number: int, total: int) -> str:
-    text = f"По поручению «{waiting.task}» Hermes просит: {waiting.request}. Разрешить?"
+    text = f"По теме «{waiting.task}» Hermes просит: {waiting.request}. Разрешить?"
     if total == 1:
         return text
     return f"Запрос {number} из {total}. {text}"

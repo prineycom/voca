@@ -126,7 +126,7 @@ def test_delegate_tool_without_service(tmp_path: Path) -> None:
     tool = next(tool for tool in tools if tool.id == "ask_agent")
     schema = llm.utils.build_legacy_openai_schema(tool)
     assert list(schema["function"]["parameters"]["properties"]) == ["text"]
-    with pytest.raises(ToolError, match="Делегирование сейчас недоступно"):
+    with pytest.raises(ToolError, match="Связь с агентом сейчас недоступна"):
         asyncio.run(agent.ask_agent(context("call-1"), "x"))
 
 

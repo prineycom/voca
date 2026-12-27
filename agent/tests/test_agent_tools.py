@@ -543,7 +543,7 @@ def test_steer_task_refuses_question(tmp_path: Path) -> None:
         assert stand.backend.steers == []
         assert "p1" not in stand.agent.replied_questions
         assert "Hermes всё ещё ждёт ответа" in NOT_ANSWERABLE
-        assert "не вызывай ни delegate, ни steer_task" in NOT_ANSWERABLE
+        assert "не вызывай ни ask_agent, ни steer_task" in NOT_ANSWERABLE
 
     asyncio.run(main())
 
@@ -641,6 +641,16 @@ def test_delegate_description(tmp_path: Path) -> None:
     assert "код, репозитории, файлы, серверы, логи, исследования, длинные тексты" in (
         tool.info.description or ""
     )
+    descriptions = {
+        tool.info.name: tool.info.description or ""
+        for tool in stand.agent.tools
+        if isinstance(tool, llm.FunctionTool)
+    }
+    assert "Hermes помнит весь разговор" in descriptions["ask_agent"]
+    assert "не задачи mypi" in descriptions["list_tasks"]
+    for name in ("ask_agent", "list_tasks", "task_status", "cancel_task", "steer_task"):
+        assert "оруч" not in descriptions[name]
+    assert "оруч" not in DENIED_NOTE
 
 
 def test_say_filler(tmp_path: Path) -> None:

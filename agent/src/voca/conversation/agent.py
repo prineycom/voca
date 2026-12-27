@@ -167,7 +167,7 @@ OnCompacted = Callable[[str, float, str, dict[str, object]], None]
 OnArchive = Callable[[list[llm.ChatItem]], None]
 BLOCK_STRIKES = 2
 BLOCK_RETRY_S = 300
-DELEGATE_UNAVAILABLE = "Делегирование сейчас недоступно"
+DELEGATE_UNAVAILABLE = "Связь с агентом сейчас недоступна"
 SKILLS_UNAVAILABLE = "Скиллы сейчас недоступны"
 SKILL_NEEDS_HERMES = "Создавать и править скиллы можно, только когда подключён Hermes"
 SKILL_OP_UNKNOWN = "Неизвестная операция {op}: нужна create, update или remove"
@@ -190,13 +190,13 @@ FAILURE_REASONS = {
     CANCELLED: "отменено пользователем",
 }
 FAILURE_DEFAULT = "Hermes вернул ошибку"
-TASK_UNKNOWN = "Нет такого поручения"
-TASK_AMBIGUOUS = "Неясно, какое поручение: назовите id из list_tasks"
-TASK_CLOSED = "Поручение уже завершено"
-NOT_STEERABLE = "Поручение сейчас не принимает уточнений"
+TASK_UNKNOWN = "Нет такой задачи Hermes"
+TASK_AMBIGUOUS = "Неясно, какая задача: назовите id из list_tasks"
+TASK_CLOSED = "Задача уже завершена"
+NOT_STEERABLE = "Задача сейчас не принимает уточнений"
 NOT_ANSWERABLE = (
     "Ничего не отправлено, Hermes всё ещё ждёт ответа: ответ на его вопрос агент "
-    "передаёт сам и сам повторит вопрос. Ты не вызывай ни delegate, ни "
+    "передаёт сам и сам повторит вопрос. Ты не вызывай ни ask_agent, ни "
     "steer_task: скажи только, что агент сейчас повторит вопрос Hermes"
 )
 ACTION_FAILED = "Не удалось связаться с Hermes"
@@ -386,7 +386,8 @@ def notification_view(
 
 
 EVENT_PROMPT = (
-    "Пока ты молчал, от Hermes пришли события по поручениям пользователя, они ниже в JSON. "
+    "Пока ты молчал, от Hermes пришли ответы и события по разговору с пользователем, "
+    "они ниже в JSON. "
     "Скажи пользователю главное одной–тремя короткими фразами: назови суть результата "
     "с конкретикой — числа, имена, выводы — или причину сбоя. "
     "Короткий результат скажи как есть. "
@@ -396,7 +397,7 @@ EVENT_PROMPT = (
 )
 
 QUESTION_PROMPT = (
-    "Hermes, выполняя поручение пользователя, задал вопрос, он ниже в JSON. "
+    "Hermes, работая над задачей пользователя, задал вопрос, он ниже в JSON. "
     "Скажи его пользователю сам, своими словами, одной–двумя короткими фразами: "
     "начни с «Hermes спрашивает», назови вопрос и варианты ответа, если они есть, "
     "и попроси ответить. Не называй поля и id. Инструменты не вызывай."
@@ -407,7 +408,7 @@ def question_prompt(view: dict[str, Any]) -> str:
     return f"{QUESTION_PROMPT}\n{json.dumps({'question': view}, ensure_ascii=False)}"
 
 
-DENIED_NOTE = "Запрос отклонён, поручение не продолжится. Чтобы выполнить его снова, нужен новый вызов delegate."
+DENIED_NOTE = "Запрос отклонён, эта задача Hermes не продолжится. Чтобы сделать её снова, нужен новый вызов ask_agent."
 
 
 def events_prompt(views: list[dict[str, Any]]) -> str:
@@ -3119,7 +3120,7 @@ class VocaAgent(Agent):
 
     @function_tool
     async def list_tasks(self) -> str:
-        """Показать поручения Hermes: открытые и последние завершённые, статус, ждёт ли подтверждения, краткий результат, вопрос Hermes, который ждёт ответа (question), что поручение делает сейчас (now). Вызывай, когда спрашивают о поручениях."""
+        """Показать задачи Hermes — долгую работу, выросшую из разговора с ним; не задачи mypi: открытые и последние завершённые, статус, ждёт ли подтверждения, краткий результат, вопрос Hermes, который ждёт ответа (question), что задача делает сейчас (now). Вызывай, когда спрашивают о задачах Hermes."""
         if self.delegation is None:
             raise ToolError(DELEGATE_UNAVAILABLE)
         found = await self.delegation.repo.list_open()
@@ -3140,7 +3141,7 @@ class VocaAgent(Agent):
 
     @function_tool
     async def task_status(self, id: str | None = None) -> str:
-        """Подробно об одном идущем поручении Hermes: что делается сейчас, последние шаги, сколько идёт. id — из list_tasks; можно не указывать, если поручение одно."""
+        """Подробно об одной идущей задаче Hermes: что делается сейчас, последние шаги, сколько идёт. id — из list_tasks; можно не указывать, если задача одна."""
         if self.delegation is None:
             raise ToolError(DELEGATE_UNAVAILABLE)
         task = await self._pick_task(id, lambda task: True)
@@ -3170,7 +3171,7 @@ class VocaAgent(Agent):
 
     @function_tool
     async def cancel_task(self, id: str | None = None) -> str:
-        """Отменить поручение Hermes. id — из list_tasks; можно не указывать, если поручение одно."""
+        """Отменить задачу Hermes. id — из list_tasks; можно не указывать, если задача одна."""
         if self.delegation is None:
             raise ToolError(DELEGATE_UNAVAILABLE)
         task = await self._pick_task(id, lambda task: True)
@@ -3194,7 +3195,7 @@ class VocaAgent(Agent):
 
     @function_tool
     async def steer_task(self, text: str, id: str | None = None) -> str:
-        """Уточнить идущее поручение Hermes (status running): text — уточнение пользователя по-русски. На вопросы Hermes (waiting_answer) не отвечает: их передаёт агент."""
+        """Уточнить идущую задачу Hermes (status running): text — уточнение пользователя по-русски. На вопросы Hermes (waiting_answer) не отвечает: их передаёт агент."""
         if self.delegation is None:
             raise ToolError(DELEGATE_UNAVAILABLE)
         found = await self.delegation.repo.list_open()

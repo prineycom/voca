@@ -50,11 +50,10 @@ def test_notice_text() -> None:
 
 def test_reading_text() -> None:
     assert reading_text(WAITING, 1, 1) == (
-        "По поручению «Удали каталог /tmp/x» Hermes просит: "
-        "рекурсивное удаление. Разрешить?"
+        "По теме «Удали каталог /tmp/x» Hermes просит: рекурсивное удаление. Разрешить?"
     )
     assert reading_text(WAITING, 2, 2) == (
-        "Запрос 2 из 2. По поручению «Удали каталог /tmp/x» Hermes просит: "
+        "Запрос 2 из 2. По теме «Удали каталог /tmp/x» Hermes просит: "
         "рекурсивное удаление. Разрешить?"
     )
     assert confirm_text(WAITING) == "Точно разрешить: рекурсивное удаление?"

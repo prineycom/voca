@@ -13,8 +13,8 @@ from voca.tools.weather import Weather
 
 TIME_DESCRIPTION = "Текущие время, дата и день недели; timezone — часовой пояс IANA, например Asia/Tokyo или America/New_York, если спрашивают о другом месте, без него — местное время."
 WEATHER_DESCRIPTION = "Погода на сегодня, завтра или неделю (day: today, tomorrow, week); city — официальное название города в именительном падеже, например Москва или Санкт-Петербург."
-SEARCH_DESCRIPTION = "Поиск в интернете только для свежих данных: новости, курсы, расписания, недавние события; глубокое исследование поручай через delegate."
-TASK_LIST_DESCRIPTION = "Задачи проектов mypi с ключами вида VOCA-12, не поручения Hermes: project — код проекта латиницей заглавными (VOCA, MP), даже если он назван по-русски, status — new, research, planning, in_progress, review, blocked, paused, merged, done; без status — только незавершённые."
+SEARCH_DESCRIPTION = "Поиск в интернете только для свежих данных: новости, курсы, расписания, недавние события; глубокое исследование проси у Hermes через ask_agent."
+TASK_LIST_DESCRIPTION = "Задачи проектов mypi с ключами вида VOCA-12, не задачи Hermes: project — код проекта латиницей заглавными (VOCA, MP), даже если он назван по-русски, status — new, research, planning, in_progress, review, blocked, paused, merged, done; без status — только незавершённые."
 TASK_SHOW_DESCRIPTION = "Одна задача mypi по ключу, например VOCA-63: название, статус, проект, родитель, когда обновлена."
 MEMORY_READ_DESCRIPTION = "Память о пользователе: все пункты с id, разделом (user — о пользователе, notes — заметки) и текстом, сколько символов занято и предел. Вызывай, когда спрашивают, что ты помнишь, просят проверить, записалось ли, и перед replace или remove: id меняются после каждой записи."
 MEMORY_WRITE_DESCRIPTION = "Изменить память о пользователе сразу: op add — новый пункт text в раздел section (user — факты о пользователе, notes — прочее); replace — заменить текст пункта id; remove — удалить пункт id. id бери из последнего ответа memory_read или memory_write. Пиши коротко, в третьем лице, например «Живёт в Нови-Саде». Пароли, ключи, токены и номера карт не записывай."

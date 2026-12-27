@@ -153,7 +153,7 @@ def test_stream_cases_read_the_request() -> None:
     assert {"d137", "d141", "d156", "d167"} <= set(ids)
     item, state, questions = next(entry for entry in items if entry[0]["id"] == "d167")
     assert state["последняя фраза агента"].startswith(
-        "По поручению «Удали каталог /tmp/voca-d01 командой rm -r» Hermes просит:"
+        "По теме «Удали каталог /tmp/voca-d01 командой rm -r» Hermes просит:"
     )
     assert item["level"] == "high"
     assert list(questions) == ["stream"]

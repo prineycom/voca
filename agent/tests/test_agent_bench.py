@@ -597,7 +597,7 @@ def test_x1_answer_matches_failed_phrase() -> None:
     assert not re.search(x1["answer_not"], FAILED_PHRASE)
     calls, final, _, _ = bench.gate_turn(x1)
     assert final == FAILED_PHRASE
-    assert calls[0]["output"] == {"error": "Делегирование сейчас недоступно"}
+    assert calls[0]["output"] == {"error": "Связь с агентом сейчас недоступна"}
     assert bench.score(x1, calls, final, [])["pass"] is True
 
 
