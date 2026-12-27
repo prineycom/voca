@@ -1848,7 +1848,11 @@ class VocaAgent(Agent):
             for clause in (self._unnamed(part) for part in CLAUSE_BREAK.split(text))
             if clause
         ]
-        return bool(clauses) and all(clause in self.stop_phrases for clause in clauses)
+        if not clauses:
+            return False
+        if all(clause in self.stop_phrases for clause in clauses):
+            return True
+        return clauses[-1] in self.stop_phrases and not text.rstrip().endswith("?")
 
     def _unnamed(self, text: str) -> tuple[str, ...]:
         return tuple(word for word in words(text) if not named(word, self.names))
