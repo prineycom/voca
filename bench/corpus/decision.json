@@ -5887,6 +5887,486 @@
         "quick"
       ],
       "note": "VOCA-95: скиллы"
+    },
+    {
+      "id": "d485",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней, который час?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d486",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней, какая погода завтра?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d487",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Риней, который час?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d488",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приный, что нового в задачах?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d489",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приня, расскажи анекдот.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d490",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Priney, какая погода?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d491",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Который час, Приней?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d492",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d493",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Риней.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d494",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней, сколько градусов на улице?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d495",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Слушай, Приней, напомни, что мы обсуждали.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d496",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней, поручи Hermes посмотреть коммиты.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d497",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приный, погода на неделю.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d498",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приня, привет.",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d499",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Эй, Приней, ты тут?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d500",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Риней, какие задачи в работе?",
+      "call": [
+        "call"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d501",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Я назвал ассистента Приней.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d502",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней — странное имя для агента.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d503",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Вчера настраивал Priney на сервере.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d504",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Жена спросила, кто такой Приней.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d505",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Это слово Приней пишется через е?",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d506",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Как правильно: Приней или Приня?",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d507",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приней сегодня не нужен, я сам.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d508",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принял, спасибо.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d509",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принял, понял.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d510",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принёс тебе кофе.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d511",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принес документы?",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d512",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принец Гарри опять в новостях.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d513",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Ну я принял решение.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d514",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Приняв душ, пойду спать.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d515",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Принят в команду, ура.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
+    },
+    {
+      "id": "d516",
+      "agent_last": "",
+      "requests": [],
+      "phrase": "Брат принес пиццу.",
+      "call": [
+        "other"
+      ],
+      "names": [
+        "приней",
+        "priney",
+        "приня"
+      ],
+      "note": "VOCA-107: Приней"
     }
   ]
 }

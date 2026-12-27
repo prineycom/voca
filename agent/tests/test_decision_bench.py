@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-from voca.conversation.verdict import ANSWERS, CALLS, MOVES, READS, ROUTES
+from voca.conversation.verdict import ANSWERS, CALLS, MOVES, READS, ROUTES, named, words
 
 
 def load() -> ModuleType:
@@ -132,7 +132,7 @@ def test_skill_route_cases() -> None:
 
 def test_call_corpus_classes() -> None:
     names = CORPUS["names"]
-    cases = [case for case in CORPUS["cases"] if "call" in case]
+    cases = [case for case in CORPUS["cases"] if "call" in case and "names" not in case]
     ids = [case["id"] for case in cases]
     assert ids == [f"d{number}" for number in range(309, 309 + len(cases))]
     classes = [bench.call_class(case["phrase"], case["call"], names) for case in cases]
@@ -145,6 +145,56 @@ def test_call_corpus_classes() -> None:
     assert any(case["phrase"] == "Вока." and case["call"] == ["call"] for case in cases)
     assert any("VOCA" in phrase for phrase in phrases)
     assert any("Voca" in phrase for phrase in phrases)
+
+
+def test_priney_call_cases() -> None:
+    cases = [case for case in CORPUS["cases"] if "names" in case]
+    assert [case["id"] for case in cases] == [
+        f"d{number}" for number in range(485, 517)
+    ]
+    assert sum(case["call"] == ["call"] for case in cases) == 16
+    assert sum(case["call"] == ["other"] for case in cases) == 16
+    for case in cases:
+        names = frozenset(case["names"])
+        assert any(named(word, names) for word in words(case["phrase"])), case["id"]
+
+
+def test_call_case_names() -> None:
+    names = ["приней", "priney", "приня"]
+    corpus = {
+        "forms": {},
+        "names": ["Вока", "Voca"],
+        "requests": [],
+        "cases": [
+            {
+                "id": "x1",
+                "agent_last": "",
+                "requests": [],
+                "phrase": "Принял, спасибо.",
+                "call": ["other"],
+                "names": names,
+            }
+        ],
+    }
+    [(item, state, _)] = bench.calls("call", corpus)
+    assert state["имя агента"] == "приней, priney, приня"
+    row = bench.entry(
+        "call", item, {"picked": "other", "confidence": 0.9, "passed": True}, 10, None
+    )
+    assert row["names"] == names
+    rows = [
+        {**row, "picked": "call", "confidence": 0.9},
+        {
+            "phrase": "Я назвал ассистента Приней.",
+            "expect": ["other"],
+            "names": names,
+            "picked": "call",
+            "confidence": 0.9,
+        },
+    ]
+    top = bench.call_table(rows, CORPUS["names"])[-2]
+    assert top["false_plain"] == 1
+    assert top["false_mention"] == 1
 
 
 def test_stream_cases_read_the_request() -> None:
