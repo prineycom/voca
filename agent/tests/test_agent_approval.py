@@ -883,6 +883,8 @@ def test_route_steers_open_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         assert spoken(session) == [STEERED_PHRASE]
         [row] = stand.all_rows("routed")
         assert row["action"] == "steered"
+        steered = stand.all_rows("task_steered")
+        assert [(r["tool_call_id"], r["by"]) for r in steered] == [("t1", "route")]
         call, output = stand.agent.chat_ctx.items[-2:]
         assert call.name == "ask_agent"
         assert json.loads(output.output) == {"id": "t1", "event": "steered"}

@@ -2417,7 +2417,7 @@ class VocaAgent(Agent):
         failed = False
         steered: Task | None = None
         try:
-            steered = await self._steer_open(text, None)
+            steered = await self._steer_open(text, None, "route")
             if steered is None:
                 await self._send(key, text, input)
         except Unavailable:
@@ -2828,7 +2828,7 @@ class VocaAgent(Agent):
             return False
         return True
 
-    async def _steer_open(self, text: str, agent: str | None) -> Task | None:
+    async def _steer_open(self, text: str, agent: str | None, by: str) -> Task | None:
         assert self.delegation is not None
         found = await self.delegation.open_run(agent)
         if found is None:
@@ -2839,7 +2839,7 @@ class VocaAgent(Agent):
             return None
         except DelegationError as error:
             raise Unavailable(str(error)) from error
-        self.log.write("task_steered", tool_call_id=found.tool_call_id, by="ask")
+        self.log.write("task_steered", tool_call_id=found.tool_call_id, by=by)
         return found
 
     async def _await_reply(self, key: str, handle: SpeechHandle) -> Task | None:
@@ -2890,7 +2890,7 @@ class VocaAgent(Agent):
             )
         label = agent_label(agent or self.default_agent)
         try:
-            steered = await self._steer_open(text, agent)
+            steered = await self._steer_open(text, agent, "ask")
         except Unavailable:
             raise ToolError(DELEGATE_UNAVAILABLE) from None
         if steered is not None:
