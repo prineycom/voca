@@ -1841,10 +1841,13 @@ class VocaAgent(Agent):
                 yield event
                 continue
             if not any(named(word, self.names) for word in found):
-                self.log.write("wait_drop", stage="name")
+                self.log.write("wait_drop", stage="name", text=text)
                 self._drop_final()
                 continue
-            if self.sorter is None:
+            if any(word in self.names for word in found):
+                self._set_mode("talk", "name")
+                passed = None
+            elif self.sorter is None:
                 self._set_mode("talk", "call", fallback="disabled")
                 passed = None
             else:
@@ -1865,7 +1868,7 @@ class VocaAgent(Agent):
                 ):
                     self._set_mode("talk", "call", confidence=result.call_confidence)
                 else:
-                    self.log.write("wait_drop", stage="model", ms=result.ms)
+                    self.log.write("wait_drop", stage="model", ms=result.ms, text=text)
                     self._drop_final()
                     continue
                 passed = (text, result, ask)
@@ -1900,7 +1903,11 @@ class VocaAgent(Agent):
             for clause in (self._unnamed(part) for part in CLAUSE_BREAK.split(text))
             if clause
         ]
-        return bool(clauses) and all(clause in self.stop_phrases for clause in clauses)
+        if not clauses:
+            return False
+        if all(clause in self.stop_phrases for clause in clauses):
+            return True
+        return clauses[-1] in self.stop_phrases and not text.rstrip().endswith("?")
 
     def _unnamed(self, text: str) -> tuple[str, ...]:
         return tuple(word for word in words(text) if not named(word, self.names))
@@ -3327,6 +3334,15 @@ class VocaAgent(Agent):
         output = {"event": "microphone_off"}
         return llm.ToolResult(
             json.dumps(output, ensure_ascii=False), reply_required=False
+        )
+
+    @function_tool
+    async def wait_for_name(self, context: RunContext[Any]) -> llm.ToolResult:
+        """Перейти в ожидание обращения по имени, когда пользователь просит подождать, пока он позовёт: «жди обращения», «подожди, пока позову», «жди имени». Ничего не говори до и после вызова: агент скажет сам. Не обещай ждать обращения без этого вызова."""
+        self._say_code(context.session, WAIT_TEXT)
+        self._set_mode("wait", "tool")
+        return llm.ToolResult(
+            json.dumps({"event": "waiting"}, ensure_ascii=False), reply_required=False
         )
 
     async def _leave(self, session: AgentSession[Any]) -> NoReturn:

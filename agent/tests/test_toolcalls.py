@@ -66,6 +66,7 @@ from voca.clientio.toolcalls import is_skill, tool_item, tool_line
         ("load_models", {"model": "tts"}, "Модели · загрузка · tts"),
         ("mute_microphone", {}, "Микрофон · выключение"),
         ("leave_room", {}, "Отключение от комнаты"),
+        ("wait_for_name", {}, "Ожидание имени"),
         ("custom_tool", {"a": "b"}, "custom_tool"),
     ],
 )

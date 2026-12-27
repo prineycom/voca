@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 from typing import Any, cast
 
@@ -19,6 +20,7 @@ from tests.test_agent_approval import (
     until,
     waiting,
 )
+from tests.test_agent_models import tool_ctx
 from tests.test_agent_tools import FakeBrowser
 from tests.test_agent_turn import (
     SORTER_PROMPT,
@@ -122,12 +124,14 @@ def test_wait_drops_without_name(tmp_path: Path) -> None:
     out = asyncio.run(stepped(agent, [final("Какая погода завтра?")]))
     assert out == []
     assert sorter.seen == []
-    assert drops(events) == [{"kind": "wait_drop", "stage": "name"}]
+    assert drops(events) == [
+        {"kind": "wait_drop", "stage": "name", "text": "Какая погода завтра?"}
+    ]
     assert agent.mode == "wait"
 
 
 def test_wait_call_activates_plain(tmp_path: Path) -> None:
-    text = "Вока, который час?"
+    text = "Бока, который час?"
     sorter = FakeSorter({text: CALLED})
     agent, events = active_agent(tmp_path, sorter)
 
@@ -151,7 +155,7 @@ def test_wait_call_activates_plain(tmp_path: Path) -> None:
 
 
 def test_wait_call_activates_read(tmp_path: Path) -> None:
-    text = "Вока, что там с задачей?"
+    text = "Бока, что там с задачей?"
     sorter = FakeSorter({text: CALLED})
     stand = Stand(tmp_path, sorter=sorter, agent_kwargs=ACTIVE)
 
@@ -170,8 +174,8 @@ def test_wait_call_activates_read(tmp_path: Path) -> None:
 
 
 def test_wait_other_drops(tmp_path: Path) -> None:
-    other = "Вока сегодня молодец"
-    low = "Вока, ну и ну"
+    other = "Бока сегодня молодец"
+    low = "Бока, ну и ну"
     sorter = FakeSorter(
         {
             other: Sorted("reply", 0.9, 40, call="other", call_confidence=0.9),
@@ -181,13 +185,16 @@ def test_wait_other_drops(tmp_path: Path) -> None:
     agent, events = active_agent(tmp_path, sorter)
     out = asyncio.run(stepped(agent, [final(other), final(low)]))
     assert out == []
-    assert drops(events) == [{"kind": "wait_drop", "stage": "model", "ms": 40}] * 2
+    assert drops(events) == [
+        {"kind": "wait_drop", "stage": "model", "ms": 40, "text": other},
+        {"kind": "wait_drop", "stage": "model", "ms": 40, "text": low},
+    ]
     assert agent.mode == "wait"
     assert agent.passed == []
 
 
 def test_wait_failure_activates(tmp_path: Path) -> None:
-    text = "Вока, привет"
+    text = "Бока, привет"
     agent, events = active_agent(tmp_path, FakeSorter())
     out = asyncio.run(stepped(agent, [final(text)]))
     assert texts(out) == [text]
@@ -204,7 +211,7 @@ def test_wait_failure_activates(tmp_path: Path) -> None:
 
 
 def test_wait_disabled_activates(tmp_path: Path) -> None:
-    text = "Вока, привет"
+    text = "Бока, привет"
     agent, events = active_agent(tmp_path, None)
     out = asyncio.run(through(agent, [final(text)], True))
     assert texts(out) == [text]
@@ -223,6 +230,19 @@ def test_wait_near_name_activates(tmp_path: Path) -> None:
     assert sorter.calls == [True]
 
 
+def test_wait_exact_name_skips_model(tmp_path: Path) -> None:
+    text = "Вока, который час?"
+    sorter = FakeSorter()
+    agent, events = active_agent(tmp_path, sorter)
+    out = asyncio.run(stepped(agent, [final(text)]))
+    assert texts(out) == [text]
+    assert sorter.seen == []
+    assert agent.mode == "talk"
+    assert modes(events) == [
+        {"kind": "mode", "from": "wait", "to": "talk", "by": "name"}
+    ]
+
+
 def test_near_name_only_switches(tmp_path: Path) -> None:
     sorter = FakeSorter({"Бока.": CALLED})
     agent, _ = active_agent(tmp_path, sorter)
@@ -238,7 +258,7 @@ def test_name_only_switches(tmp_path: Path) -> None:
     out = asyncio.run(through(agent, [final("Вока.")], True))
     assert out == []
     assert agent.mode == "talk"
-    assert [row["by"] for row in modes(events)] == ["call"]
+    assert [row["by"] for row in modes(events)] == ["name"]
     assert agent.passed == []
     assert agent.waited is None
 
@@ -383,6 +403,11 @@ COMMANDS: dict[str, Any] = {
         "Все, ждать обращения.",
         "Все, хватит на сегодня.",
         "Мы закончили.",
+        "Как я уже сказал, жди обращения.",
+        "Ждите обращения.",
+        "Спасибо, пока.",
+        "Жди имени.",
+        "Жди, когда позову.",
     ],
 )
 def test_stop_phrase_wins_over_talk_route(
@@ -403,7 +428,16 @@ def test_stop_phrase_wins_over_talk_route(
     }
 
 
-@pytest.mark.parametrize("text", ["Все задачи готовы?", "Стоп.", "Все, а который час?"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Все задачи готовы?",
+        "Стоп.",
+        "Все, а который час?",
+        "Ты закончил? Всё?",
+        "Сделал всё",
+    ],
+)
 def test_not_a_stop_phrase_talks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str
 ) -> None:
@@ -700,7 +734,7 @@ def test_announcement_wakes(tmp_path: Path) -> None:
 
 
 def test_sorter_row_without_text_in_wait(tmp_path: Path) -> None:
-    text = "Вока, который час?"
+    text = "Бока, который час?"
     agent, events = active_agent(tmp_path, FakeSorter({text: CALLED}))
 
     async def main() -> None:
@@ -901,6 +935,44 @@ def test_button_leaves_talk(tmp_path: Path) -> None:
         "from": "talk",
         "to": "wait",
         "by": "button",
+    }
+
+
+def test_tool_waits_from_talk(tmp_path: Path) -> None:
+    gate = Gate()
+    agent, _, events, _ = make_agent(tmp_path, **ACTIVE, sleep=gate.sleep)
+    session = FakeSession()
+
+    async def main() -> llm.ToolResult:
+        agent._set_mode("talk", "call")
+        return await agent.wait_for_name(tool_ctx(session))
+
+    result = asyncio.run(main())
+    assert session.calls == [(WAIT_TEXT, True, False)]
+    assert result.reply_required is False
+    assert json.loads(str(result.output)) == {"event": "waiting"}
+    assert agent.mode == "wait"
+    assert agent.idle_task is None
+    assert modes(events)[-1] == {
+        "kind": "mode",
+        "from": "talk",
+        "to": "wait",
+        "by": "tool",
+    }
+
+
+def test_tool_waits_from_off(tmp_path: Path) -> None:
+    agent, _, events, _ = make_agent(tmp_path)
+    session = FakeSession()
+    assert agent.mode == "off"
+    asyncio.run(agent.wait_for_name(tool_ctx(session)))
+    assert session.calls == [(WAIT_TEXT, True, False)]
+    assert agent.mode == "wait"
+    assert modes(events)[-1] == {
+        "kind": "mode",
+        "from": "off",
+        "to": "wait",
+        "by": "tool",
     }
 
 
