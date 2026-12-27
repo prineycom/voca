@@ -9,9 +9,8 @@ SKILL_OPS = {"update": "правка", "remove": "удаление"}
 PLAIN = {
     "web_search": "Поиск в интернете",
     "memory_read": "Память · чтение",
-    "list_tasks": "Поручения Hermes · список",
+    "list_tasks": "Задачи Hermes · список",
     "list_notifications": "Уведомления Hermes",
-    "delegate": "Поручение Hermes",
     "mute_microphone": "Микрофон · выключение",
     "leave_room": "Отключение от комнаты",
 }
@@ -21,9 +20,11 @@ KEYED = {
     "mypi_task_list": ("Задачи mypi", ("project", "status")),
     "mypi_task_show": ("Задача mypi", ("key",)),
     "mypi_inbox": ("Сообщения mypi", ("to",)),
-    "task_status": ("Поручение Hermes · статус", ("id",)),
-    "cancel_task": ("Поручение Hermes · отмена", ("id",)),
-    "steer_task": ("Поручение Hermes · уточнение", ("id",)),
+    "task_status": ("Задача Hermes · статус", ("id",)),
+    "cancel_task": ("Задача Hermes · отмена", ("id",)),
+    "steer_task": ("Задача Hermes · уточнение", ("id",)),
+    "ask_agent": ("Разговор с агентом", ("agent",)),
+    "delegate": ("Разговор с агентом", ("agent",)),
     "unload_models": ("Модели · выгрузка", ("model",)),
     "load_models": ("Модели · загрузка", ("model",)),
 }

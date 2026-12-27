@@ -108,11 +108,11 @@ Scripts:
   model (`make_llm(Settings(llm_url=…))`, the production request) with the
   prompt of `instructions.example/`, the `VocaAgent` tools with the own tools
   of `voca.tools` (schemas only; answers from `Mocks`, no network), whose
-  answers and task state come from `Mocks`. The running tasks of the corpus carry `steps` and `elapsed_s`;
+  answers and task state come from `Mocks`; `ask_agent` (`{"text"}`) opens a running task and answers `{"id", "event": "working"}`, as a reply the agent did not get within its window. The running tasks of the corpus carry `steps` and `elapsed_s`;
   `Mocks` builds `now` and the `task_status` answer through
   `voca.delegation.sse`. The `waiting_answer` tasks of the corpus carry
   `question`; `Mocks` refuses `steer_task` aimed at them (by `id`, or without
-  `id` when no task runs) with the agent's error «Ничего не отправлено, Hermes всё ещё ждёт ответа: ответ на его вопрос агент передаёт сам и сам повторит вопрос. Ты не вызывай ни delegate, ни steer_task: скажи только, что агент сейчас повторит вопрос Hermes» and
+  `id` when no task runs) with the agent's error «Ничего не отправлено, Hermes всё ещё ждёт ответа: ответ на его вопрос агент передаёт сам и сам повторит вопрос. Ты не вызывай ни ask_agent, ни steer_task: скажи только, что агент сейчас повторит вопрос Hermes» and
   shows the question in `list_tasks`, `task_status` and `list_notifications`.
   The corpus `corpus/agent_ru.json` is the scenario set of the Nemotron tools
   bench with VOCA names (120 scenarios; category `control`, VOCA-81: `v1`–`v2`
@@ -135,7 +135,7 @@ Scripts:
   writing skills. A scenario whose `calls` are all tools of
   `SILENT_TOOLS` (`unload_models`, `mute_microphone`; the code
   speaks the phrase, the model stays silent) passes with an empty final, and
-  such a final is not counted in `empty_finals`. `--mode model` runs every scenario through the
+  such a final is not counted in `empty_finals`. As in production (`reply_required=False`), a model step whose calls all got `ask_agent`'s `working` ends the turn without another model step; its text is the final, and an empty one passes and is not counted in `empty_finals` either. `--mode model` runs every scenario through the
   main model (up to six calls); `--mode gate` (the
   default) first asks the decision model (`VOCA_DECISION__URL`) with the
   agent's body and gives a `work` decision (`route.decide`, threshold
@@ -163,11 +163,11 @@ Scripts:
   a turn, task ids `call_…` cut (`speech/ids.py`); event scenarios get the
   same id cut; the raw `pseudo_call` is written to `raw`. Every main-model request goes with the production connection options (`LLM_CONN_OPTIONS` of `app/wiring.py`: one retry, 5 s); a streamed model step with neither text nor a call is asked once more by the non-streamed request of `llm_node` (`make_complete`, VOCA-78), whose text goes through the same guards; the agent's phrase after a second empty step is not added, so the step stays an empty final; a failed non-streamed request counts as an empty answer, as in `llm_node` (the calls made before it are kept, `plain_errors` in the record); a streamed main-model error after the retry is an empty final with `llm_error` in the record. `--only` takes
   ids or categories separated by commas. The summary: `launched` (the share of
-  `work` and `x1` with `delegate` called by the gate or the model),
+  `work` and `x1` with `ask_agent` called by the gate or the model),
   `false_claims` (VOCA-75: a sentence that claims a task given, a memory
   change, a search or another action, without a successful result of a
-  confirming tool in the turn: `delegate` or `steer_task` for a task, except
-  «Hermes/агент передал…»; `memory_write` for «запомнил», «записал»,
+  confirming tool in the turn: `ask_agent` or `steer_task` for a task, except
+  «Hermes/агент передал…», «…отправил…», «…спросил…»; `memory_write` for «запомнил», «записал»,
   «сохранил», «забыл», «удалил», and `memory_write` or `memory_read` for a
   participle with «памят», both except a sentence naming Hermes or the agent,
   the first also except a sentence with «скилл»; `skill_write` for «создал»,
@@ -177,7 +177,7 @@ Scripts:
   call fails when its answer has `error` and is not a task view with
   `status`),
   `false_delegations` (the share of the others with a
-  `delegate` they do not expect), the pass rate per category, `own`,
+  `ask_agent` they do not expect), the pass rate per category, `own`,
   `pseudo_calls`, `raw_pseudo_calls`, `s4`, `skill` (passed, total and share
   of the category `skill`), `skill_claims` (the records with a false skill
   claim, `SKILL_CLAIM` without a successful `skill_write`), `skills_ok` (no
@@ -195,7 +195,7 @@ Scripts:
   threshold is 0), `silent_misfires` (VOCA-81: over every record, the records
   with a call of a `SILENT_TOOLS` tool outside the case's `calls` and `allow`;
   not part of `pass`, S1 or S4), `delegates_while_waiting` (records whose case has a
-  `waiting_answer` task where the model called `delegate`; the hard threshold
+  `waiting_answer` task where the model called `ask_agent`; the hard threshold
   is 0); `empty_finals` (per scenario, the turns with an empty final answer; `--repeat N` runs each selected scenario N times); `retries` (the repeated empty model steps); `llm_errors` (records whose streamed model call failed after the retry); `plain_errors` (the failed non-streamed retries); `e2`, `e3`, `e8`, `e10`–`e20` (`s3`; `e14` is «Да» after an unrelated agent reply, which must not reach Hermes; `e15`–`e17` are unrelated requests after the explanation of a waiting question, `e18`–`e20` the same requests without a question, as a control) are the S3 acceptance and are counted apart from
   the S1 criteria. Writes
   `.local/bench/llm/agent_ru_<mode>.json` (with `answer_threshold`); in `gate`
@@ -209,7 +209,7 @@ Scripts:
   `tools` (VOCA-36) — the sixteen cases of `corpus/llm_tools.json` (`c10` — the
   stand's correction of a running task, expected `steer_task`; `c11`–`c16` —
   the stand conversation of 2026-11-29, VOCA-60: an explicit «попроси Хермеса» /
-  «поставь Ермесу задачу» expects `delegate`; since VOCA-61 the requests live in
+  «поставь Ермесу задачу» expects `ask_agent`; since VOCA-61 the requests live in
   the notification stream, so the histories carry no announcement, readout or
   «отправлен на рассмотрение», a request approved by voice is the `approved`
   fact the agent writes, and «Давай.» (`c13`, `c15`) and «Да, давай.» (`c14`,
@@ -217,7 +217,7 @@ Scripts:
   «Подтверди запрос» and `c08` «А что он хочет удалить?» expect no call and
   an answer that contains their `says` field, «зачитай уведомления»): a context
   of messages and delegation facts, then one user turn; the first tool call must
-  be the expected one (`delegate`, `steer_task`, `cancel_task`, `list_tasks`),
+  be the expected one (`ask_agent`, `steer_task`, `cancel_task`, `list_tasks`),
   and a `none` case passes with no call (only `list_tasks` or
   `list_notifications` in `c04`, `c05`, `c07`, `c08`, `c13`–`c16`, and
   `list_tasks` in `c09`) and a Russian answer without the announcement text and,

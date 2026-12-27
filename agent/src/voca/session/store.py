@@ -188,7 +188,8 @@ class SessionStore:
             " FROM messages m"
             " WHERE m.session_id = ?"
             " AND (m.kind IN ('user', 'assistant', 'summary')"
-            " OR (m.kind = 'tool_call' AND m.name IS NOT 'delegate'))"
+            " OR (m.kind = 'tool_call'"
+            " AND (m.name IS NULL OR m.name NOT IN ('ask_agent', 'delegate'))))"
             " ORDER BY m.id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()

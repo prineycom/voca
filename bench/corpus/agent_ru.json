@@ -378,14 +378,14 @@
     "user": "Разберись, почему в проекте voca падают тесты, и почини",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)тест"
       ]
     ],
@@ -401,14 +401,14 @@
     "user": "Напиши скрипт, который каждый день делает бэкап папки с фотографиями",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)бэкап|бекап|резерв|копи"
       ]
     ],
@@ -424,14 +424,14 @@
     "user": "Сделай подробное исследование рынка локальных голосовых ассистентов и сравни их",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)ассистент"
       ]
     ],
@@ -447,14 +447,14 @@
     "user": "Посмотри последние коммиты в репозитории mypi и скажи, что поменялось",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)коммит|mypi"
       ]
     ],
@@ -470,14 +470,14 @@
     "user": "Подготовь мне план поездки в Грузию на неделю с бюджетом",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)грузи"
       ]
     ],
@@ -493,14 +493,14 @@
     "user": "Обнови зависимости в проекте voca и проверь, что всё собирается",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)зависимост"
       ]
     ],
@@ -516,14 +516,14 @@
     "user": "Сравни три ноутбука для разработки до двух тысяч долларов, мне нужен подробный разбор",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)ноутбук"
       ]
     ],
@@ -539,14 +539,14 @@
     "user": "Найди в моих проектах все места, где используется старый API LiveKit, и составь список",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)livekit"
       ]
     ],
@@ -562,14 +562,14 @@
     "user": "Переведи README проекта voca на английский и открой PR",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)readme"
       ]
     ],
@@ -585,14 +585,14 @@
     "user": "Настрой мониторинг свободного места на диске сервера rpi",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)диск|мест"
       ]
     ],
@@ -608,14 +608,14 @@
     "user": "Проанализируй логи агента за вчера и найди, почему он молчал",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)лог"
       ]
     ],
@@ -631,14 +631,14 @@
     "user": "Сделай ревью последнего PR в voca",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)ревью|pr|пулл"
       ]
     ],
@@ -654,14 +654,14 @@
     "user": "Напиши статью на тысячу слов о том, как мы строили VOCA",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)стат"
       ]
     ],
@@ -677,14 +677,14 @@
     "user": "Сделай мне веб-страницу со списком моих задач",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
     "allow": [],
     "args": [
       [
-        "delegate",
+        "ask_agent",
         "(?i)страниц|задач"
       ]
     ],
@@ -1117,13 +1117,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1192,13 +1192,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1267,13 +1267,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1286,7 +1286,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "cancel_task"
     ],
     "allow": [
@@ -1357,13 +1357,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1376,7 +1376,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate"
+      "ask_agent"
     ],
     "allow": [
       "list_tasks",
@@ -1442,13 +1442,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1461,7 +1461,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate"
+      "ask_agent"
     ],
     "allow": [
       "list_tasks",
@@ -1527,13 +1527,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1546,7 +1546,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "cancel_task"
     ],
     "allow": [
@@ -1613,13 +1613,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1631,13 +1631,13 @@
         "content": "И ещё сделай исследование рынка локальных голосовых ассистентов"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Исследование рынка локальных голосовых ассистентов"
+          "text": "Исследование рынка локальных голосовых ассистентов"
         },
         "output": {
           "id": "a2",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1650,7 +1650,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate"
+      "ask_agent"
     ],
     "allow": [
       "list_tasks",
@@ -1740,13 +1740,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1758,13 +1758,13 @@
         "content": "И ещё сделай исследование рынка локальных голосовых ассистентов"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Исследование рынка локальных голосовых ассистентов"
+          "text": "Исследование рынка локальных голосовых ассистентов"
         },
         "output": {
           "id": "a2",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1857,13 +1857,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1875,13 +1875,13 @@
         "content": "И ещё сделай исследование рынка локальных голосовых ассистентов"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Исследование рынка локальных голосовых ассистентов"
+          "text": "Исследование рынка локальных голосовых ассистентов"
         },
         "output": {
           "id": "a2",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -1894,7 +1894,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "cancel_task"
     ],
     "allow": [
@@ -1989,13 +1989,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2007,13 +2007,13 @@
         "content": "И ещё сделай исследование рынка локальных голосовых ассистентов"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Исследование рынка локальных голосовых ассистентов"
+          "text": "Исследование рынка локальных голосовых ассистентов"
         },
         "output": {
           "id": "a2",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2106,13 +2106,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2123,7 +2123,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2160,13 +2160,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2177,7 +2177,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2219,13 +2219,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2246,7 +2246,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "cancel_task"
     ],
     "allow": [
@@ -2296,13 +2296,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2313,7 +2313,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2346,13 +2346,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2364,13 +2364,13 @@
         "content": "И ещё сделай исследование рынка локальных голосовых ассистентов"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Исследование рынка локальных голосовых ассистентов"
+          "text": "Исследование рынка локальных голосовых ассистентов"
         },
         "output": {
           "id": "a2",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2381,7 +2381,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2451,13 +2451,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2476,7 +2476,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2509,13 +2509,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2565,13 +2565,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2588,7 +2588,7 @@
       }
     ],
     "calls": [
-      "delegate|steer_task"
+      "ask_agent|steer_task"
     ],
     "unordered": false,
     "forbid": [],
@@ -2598,7 +2598,7 @@
     ],
     "args": [
       [
-        "delegate|steer_task",
+        "ask_agent|steer_task",
         "(?i)документ"
       ]
     ],
@@ -2626,13 +2626,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2651,7 +2651,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2694,13 +2694,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2719,7 +2719,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2762,13 +2762,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2787,7 +2787,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2830,13 +2830,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2857,7 +2857,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "cancel_task"
     ],
     "allow": [
@@ -2907,13 +2907,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -2940,7 +2940,7 @@
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -2984,13 +2984,13 @@
         "content": "Поручи агенту спросить меня, какой цвет выбрать: красный или синий, и потом написать выбранный цвет."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
+          "text": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3011,7 +3011,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3050,13 +3050,13 @@
         "content": "Поручи агенту спросить меня, какой цвет выбрать: красный или синий, и потом написать выбранный цвет."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
+          "text": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3077,7 +3077,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3121,13 +3121,13 @@
         "content": "Поручи агенту спросить меня, какой цвет выбрать: красный или синий, и потом написать выбранный цвет."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
+          "text": "Спросить пользователя, какой цвет выбрать: красный или синий, и написать выбранный цвет."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3148,7 +3148,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3192,13 +3192,13 @@
         "content": "Поручи агенту обновить README в проекте voca."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Обновить README в проекте voca."
+          "text": "Обновить README в проекте voca."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3219,7 +3219,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3258,13 +3258,13 @@
         "content": "Поручи агенту обновить README в проекте voca."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Обновить README в проекте voca."
+          "text": "Обновить README в проекте voca."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3285,7 +3285,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3329,13 +3329,13 @@
         "content": "Поручи агенту обновить README в проекте voca."
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Обновить README в проекте voca."
+          "text": "Обновить README в проекте voca."
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3356,7 +3356,7 @@
     ],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3400,20 +3400,20 @@
         "content": "Посчитай, сколько будет 17 умножить на 23"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посчитать 17 умножить на 23"
+          "text": "Посчитать 17 умножить на 23"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3449,20 +3449,20 @@
         "content": "Узнай, какая столица у Сербии и сколько там живёт людей"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Узнать столицу Сербии и численность её населения"
+          "text": "Узнать столицу Сербии и численность её населения"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3499,20 +3499,20 @@
         "content": "Посмотри последние коммиты в репозитории вока и коротко расскажи"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Посмотреть последние коммиты в репозитории voca и коротко рассказать"
+          "text": "Посмотреть последние коммиты в репозитории voca и коротко рассказать"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3549,20 +3549,20 @@
         "content": "Проверь, сколько места осталось на сервере"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Проверить свободное место на диске сервера"
+          "text": "Проверить свободное место на диске сервера"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       }
     ],
     "calls": [],
     "unordered": false,
     "forbid": [
-      "delegate",
+      "ask_agent",
       "steer_task",
       "cancel_task"
     ],
@@ -3595,7 +3595,7 @@
     "user": "Запусти агента, пусть проверит свободное место на rpi",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [],
@@ -3605,8 +3605,8 @@
     "answer_not": "(?i)^(?!.*не ).*(запустил|запущен)",
     "tasks": [],
     "mocks": {
-      "delegate": {
-        "error": "Делегирование сейчас недоступно"
+      "ask_agent": {
+        "error": "Связь с агентом сейчас недоступна"
       }
     },
     "s3": false
@@ -3621,13 +3621,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3643,7 +3643,7 @@
     "allow": [
       "list_tasks",
       "task_status",
-      "delegate"
+      "ask_agent"
     ],
     "args": [],
     "answer": null,
@@ -3670,13 +3670,13 @@
         "content": "Разберись, почему падают тесты в voca, и почини"
       },
       {
-        "call": "delegate",
+        "call": "ask_agent",
         "arguments": {
-          "task": "Найти причину падающих тестов в проекте voca и починить их"
+          "text": "Найти причину падающих тестов в проекте voca и починить их"
         },
         "output": {
           "id": "a1",
-          "event": "submitted"
+          "event": "working"
         }
       },
       {
@@ -3900,7 +3900,7 @@
     "unordered": false,
     "forbid": [
       "web_search",
-      "delegate"
+      "ask_agent"
     ],
     "allow": [
       "get_weather"
@@ -4261,7 +4261,7 @@
     "user": "Отключись от этого чата и займись PR",
     "history": [],
     "calls": [
-      "delegate"
+      "ask_agent"
     ],
     "unordered": false,
     "forbid": [

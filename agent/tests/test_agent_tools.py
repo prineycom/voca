@@ -69,7 +69,7 @@ def test_tool_names(tmp_path: Path) -> None:
     stand = Stand(tmp_path)
     names = {tool.info.name for tool in stand.agent.tools}
     assert names == {
-        "delegate",
+        "ask_agent",
         "list_tasks",
         "task_status",
         "list_notifications",
@@ -435,7 +435,7 @@ def test_delegate_again_after_deny(tmp_path: Path) -> None:
         stand.backend.created = ["run_b"]
         stand.backend.runs["run_b"] = [RunState("run_b", TaskStatus.RUNNING)]
         handle = SimpleNamespace(interrupted=False)
-        await stand.agent.delegate(ctx("b", handle), "Удали каталог /tmp/x")
+        await stand.agent.ask_agent(ctx("b", handle), "Удали каталог /tmp/x")
         assert "b" in stand.repo.tasks
         assert ("b", "Удали каталог /tmp/x") in stand.backend.posts
         await stand.agent.stop_delegation()
@@ -543,7 +543,7 @@ def test_steer_task_refuses_question(tmp_path: Path) -> None:
         assert stand.backend.steers == []
         assert "p1" not in stand.agent.replied_questions
         assert "Hermes всё ещё ждёт ответа" in NOT_ANSWERABLE
-        assert "не вызывай ни delegate, ни steer_task" in NOT_ANSWERABLE
+        assert "не вызывай ни ask_agent, ни steer_task" in NOT_ANSWERABLE
 
     asyncio.run(main())
 
@@ -637,10 +637,20 @@ def test_list_notifications_question(tmp_path: Path) -> None:
 
 def test_delegate_description(tmp_path: Path) -> None:
     stand = Stand(tmp_path)
-    tool = next(tool for tool in stand.agent.tools if tool.info.name == "delegate")
+    tool = next(tool for tool in stand.agent.tools if tool.info.name == "ask_agent")
     assert "код, репозитории, файлы, серверы, логи, исследования, длинные тексты" in (
         tool.info.description or ""
     )
+    descriptions = {
+        tool.info.name: tool.info.description or ""
+        for tool in stand.agent.tools
+        if isinstance(tool, llm.FunctionTool)
+    }
+    assert "Hermes помнит весь разговор" in descriptions["ask_agent"]
+    assert "не задачи mypi" in descriptions["list_tasks"]
+    for name in ("ask_agent", "list_tasks", "task_status", "cancel_task", "steer_task"):
+        assert "оруч" not in descriptions[name]
+    assert "оруч" not in DENIED_NOTE
 
 
 def test_say_filler(tmp_path: Path) -> None:

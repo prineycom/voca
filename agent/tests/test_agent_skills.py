@@ -133,7 +133,7 @@ def test_writer_prompt_from_snapshot(tmp_path: Path) -> None:
         assert "утренняя сводка" in prompt
         assert "[ВЫЗОВ w1]: list_tasks({})" in prompt
         assert "[РЕЗУЛЬТАТ w1]: поручений нет" in prompt
-        assert "delegate — " in prompt
+        assert "ask_agent — " in prompt
         assert "morning-brief" in prompt.split("занятые имена:")[1].splitlines()[0]
         await stand.agent.stop_delegation()
 

@@ -1,6 +1,8 @@
 import json
 from dataclasses import dataclass
 
+from voca.delegation.model import ASK_TOOLS
+
 SENTENCE_ENDS = ".!?…"
 FACT_PREFIXES = ("voca_", "delivery_")
 
@@ -50,7 +52,7 @@ def glue(
         entry.call_id
         for entry in after
         if entry.type == "function_call_output"
-        and entry.name == "delegate"
+        and entry.name in ASK_TOOLS
         and _not_sent(entry)
     }
     drop = {fragment.id}
@@ -61,7 +63,7 @@ def glue(
             drop.add(entry.id)
         elif (
             entry.type in ("function_call", "function_call_output")
-            and entry.name == "delegate"
+            and entry.name in ASK_TOOLS
             and entry.call_id in unsent
         ):
             drop.add(entry.id)

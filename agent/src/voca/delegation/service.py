@@ -399,6 +399,20 @@ class DelegationService:
         assert task.run_id is not None
         await self._backend(task).steer(task.run_id, text)
 
+    async def open_run(self, agent: str | None) -> Task | None:
+        backend = (
+            self.agents.get(agent, self.backend) if agent is not None else self.backend
+        )
+        found = [
+            task
+            for task in await self.repo.list_open()
+            if task.status == TaskStatus.RUNNING
+            and task.run_id is not None
+            and task.stop_reason is None
+            and self._backend(task) is backend
+        ]
+        return max(found, key=lambda task: task.created_at, default=None)
+
     async def mark_delivered(self, key: str) -> Task:
         task = await self._get(key)
         return await self._save(replace(task, delivered_at=self.clock()))
