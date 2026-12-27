@@ -283,8 +283,10 @@ a section) are no longer read.
   `false`: the agent hears everything; `true` starts every job waiting), `names`
   (single words, default `["джарвис", "jarvis"]`, lowercase with ё as е; a word one
   letter away from a name of four letters or more also counts; an empty list is
-  refused), `call_threshold` (the decision model's `call` confidence that wakes
-  the agent; default 0.7: the live stand on 2026-12-07 found 0.8 too strict,
+  refused; a word equal to a name wakes the agent without the decision model,
+  `mode` with `by` `name`, VOCA-107), `call_threshold` (the decision model's
+  `call` confidence that wakes the agent on a word one letter away from a name,
+  VOCA-107; default 0.7: the live stand on 2026-12-07 found 0.8 too strict,
   `bench/report_decision.md`, VOCA-82),
   `end_threshold` (0.85, `bench/report_decision.md`, VOCA-83: the `route` confidence of an `end` answer — the user
   ends the conversation — that returns to waiting with «Жду обращения.»; such a
@@ -545,7 +547,8 @@ classes come from `livekit-api` in the `agent/` environment.
   "off"|"wait"|"talk", "active": "user-<device>"|null}`. `mode` is the wait mode of the agent (README 1.1
   «Wait mode»): `[activation].enabled` at job start, then the voice (the
   name), the idle timeout, an `end` answer of the decision model or a stop
-  phrase, a Hermes announcement or the page's buttons; the message goes out on
+  phrase, a Hermes announcement, the page's buttons or the main model's tool
+  `wait_for_name` (`by` `tool`, VOCA-107); the message goes out on
   every change of `mode`.
 - The message goes out at the start of the session, when a participant
   connects and on every change.
