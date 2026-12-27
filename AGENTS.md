@@ -17,7 +17,7 @@ Hermes. This file is the working contract for agents and contributors.
   `app/wiring.py` (the plugins, `PreparedTTS`, `build_session`,
   `SpeechLanguageClient`), `conversation/`
   (`VocaAgent`: the tool-call markup filter, text calls turned into tool calls (`speech/calls.py`, only the tools of the turn) and the limit of four calls a turn in `llm_node`, one non-streamed repeat of an empty streamed model turn (`make_complete` of `app/wiring.py`, `llm_retry`) and the fixed phrase after a second empty one unless `tool_choice` is none, the `delegate`,
-  `list_tasks`, `task_status`, `list_notifications`, `cancel_task`, `steer_task`, `unload_models`, `load_models` and `mute_microphone`
+  `list_tasks`, `task_status`, `list_notifications`, `cancel_task`, `steer_task`, `unload_models`, `load_models`, `mute_microphone` and `wait_for_name`
   tools, the exact command «Отключись» intercepted first in `on_user_turn_completed`, the `skill_write` tool with the background skill writer and its `skill:` announcements in the event speech, the fixed phrase while `llm` is unloaded and the load words in `on_user_turn_completed`, the delegation facts in the context and speech about results and failures in the main model's words (`generate_reply` with a one-turn record that carries the whole result up to 2000 characters, the tools keep 300, after `[agent].event_silence_s` of silence or at the end of the agent's answer), the notice of approval requests as a fixed phrase in the event speech and the reminder before the expiry, the notification stream in `on_user_turn_completed` (opened by the sorter's `read` answer unless its `route` answer is `work` above the threshold, the requests read by a template, the answers by the `stream` question, thresholds by danger, 0.5 s of silence before the answer to Hermes, a question answered by a side call of the main model outside the session), the fixed phrase after a button, the cut of task ids `call_…` in `llm_node`, the answer to a Hermes question owned by the code: every reply while a task waits and its question is the agent's latest utterance goes to the sorter's `answer` question (`answer` → `/clarify`, `ask` → a side call of the main model and the question repeated, `other` → an ordinary turn and one reminder); `steer_task` refuses a `waiting_answer` task, the own tools from `voca.tools` passed as `tools=`; `say_filler`, the reply sorter in `stt_node` (while the agent's reply sounds or is paused) and in `on_user_turn_completed` (in silence and before the reply's first sound; a reply that glues is never noise), the glue of unanswered fragments, `delegate` held until `[agent].action_silence_s` of user silence, instructions with the memory block, accepting a finished
   summary and the emergency context trim in `on_user_turn_completed`, the threshold trigger `maybe_compact`,
   the idle and daily check `check_due`, failures spoken aloud;
@@ -283,8 +283,10 @@ a section) are no longer read.
   `false`: the agent hears everything; `true` starts every job waiting), `names`
   (single words, default `["джарвис", "jarvis"]`, lowercase with ё as е; a word one
   letter away from a name of four letters or more also counts; an empty list is
-  refused), `call_threshold` (the decision model's `call` confidence that wakes
-  the agent; default 0.7: the live stand on 2026-12-07 found 0.8 too strict,
+  refused; a word equal to a name wakes the agent without the decision model,
+  `mode` with `by` `name`, VOCA-107), `call_threshold` (the decision model's
+  `call` confidence that wakes the agent on a word one letter away from a name,
+  VOCA-107; default 0.7: the live stand on 2026-12-07 found 0.8 too strict,
   `bench/report_decision.md`, VOCA-82),
   `end_threshold` (0.85, `bench/report_decision.md`, VOCA-83: the `route` confidence of an `end` answer — the user
   ends the conversation — that returns to waiting with «Жду обращения.»; such a
@@ -293,10 +295,13 @@ a section) are no longer read.
   `stop_phrases` (commands, applied before `end` with the decision model on or
   off: in the conversation a reply whose words without the name equal one of
   them, ё as е, or whose every non-empty clause between punctuation marks
-  (`, . ; ! ? : …`, a dash) equals one of them, returns to waiting; default
+  (`, . ; ! ? : …`, a dash) equals one of them, or whose last non-empty clause
+  does unless the reply ends with «?» (VOCA-107), returns to waiting; default
   «отбой», «спасибо всё», «всё», «всё пока», «пока», «жди обращения», «ждать
   обращения», «хватит», «на сегодня всё», «всё хватит», «хватит на сегодня»,
-  «на сегодня хватит», «мы закончили», «закончили»; «стоп» and «стой» are not stop
+  «на сегодня хватит», «мы закончили», «закончили», «ждите обращения», «жди
+  имени», «жди когда позову»; «Как я уже сказал, жди обращения.» is a command,
+  «Ты закончил? Всё?» is not; «стоп» and «стой» are not stop
   phrases, they stop the agent's speech; while the approval stream is open
   neither `end` nor a stop phrase applies: the reply goes to the stream, whose
   `exit` move closes it, and the mode stays; a reply that is exactly
@@ -494,7 +499,10 @@ them into the `ruaccent` package of `agent/.venv`; it is idempotent, and
 `VOCA_DECISION_MODEL` (LiquidAI `d1-2B-Q4_K_M.gguf`, in `SHA256SUMS`) and that
 port `VOCA_DECISION_PORT` (8086) is free; with `--check` it stops there.
 Otherwise it `exec`s llama-server with `--alias d1-2B`, `127.0.0.1:8086`,
-`-c 2048`, `--parallel 1`, `-t $VOCA_DECISION_THREADS` (4), `-ngl
+`-c 2048`, `-ub 2048` (the physical batch equals the context, so a decision
+request of any length fits one batch; with the default 512 llama-server
+answered 500 for a 521-token request and the agent took the reply for a call,
+VOCA-107), `--parallel 1`, `-t $VOCA_DECISION_THREADS` (4), `-ngl
 $VOCA_DECISION_NGL` (99: the GPU; `0` runs it on the CPU) and `--cache-ram
 256`. The agent calls `POST /v1/systemone` for the reply sorter and the notification stream.
 
@@ -539,7 +547,8 @@ classes come from `livekit-api` in the `agent/` environment.
   "off"|"wait"|"talk", "active": "user-<device>"|null}`. `mode` is the wait mode of the agent (README 1.1
   «Wait mode»): `[activation].enabled` at job start, then the voice (the
   name), the idle timeout, an `end` answer of the decision model or a stop
-  phrase, a Hermes announcement or the page's buttons; the message goes out on
+  phrase, a Hermes announcement, the page's buttons or the main model's tool
+  `wait_for_name` (`by` `tool`, VOCA-107); the message goes out on
   every change of `mode`.
 - The message goes out at the start of the session, when a participant
   connects and on every change.

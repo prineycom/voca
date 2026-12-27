@@ -28,7 +28,8 @@ Scripts:
   `sorter_body`, so the bench measures exactly what the agent sends; only the
   `danger` form lives in the corpus. The state is `sorter_state(agent_last,
   phrase)`; form `call` adds the corpus `names` as the state line «имя
-  агента». Form `kind` takes every case with `expect` and its `agent_last`:
+  агента», or the case's own `names` when it has them (`d485`–`d516`,
+  VOCA-107). Form `kind` takes every case with `expect` and its `agent_last`:
   `noise` is right when `expect` has `noise`, `reply` when it has another
   label; a `noise` answer the agent's rule `verdict.drop` keeps (while
   speaking: a keep word, more than four words, a lowercase first letter) is
@@ -104,6 +105,11 @@ Scripts:
   without the name, the chosen threshold — the lowest with no false `call`
   (`call_threshold`) — and the share of addresses found at it; a share below
   0.9 (`CALL_FOUND`), or no such threshold, prints a `call conflict` line.
+  Cases with their own `names` (`d485`–`d516`, «приней», «priney», «приня»,
+  VOCA-107) are classed by those names and measured separately into
+  `forms.call.named` (`names`, `table`, `threshold`, `found`, `conflict`),
+  printed after a `call names …` line; the main table counts only the cases
+  without `names`.
 - `agent_ru.py` (VOCA-68) — the agent on the S1 criteria against the main
   model (`make_llm(Settings(llm_url=…))`, the production request) with the
   prompt of `instructions.example/`, the `VocaAgent` tools with the own tools
@@ -133,7 +139,7 @@ Scripts:
   fixture skill through `SkillsTool`, an unknown name with `error`, and
   `skill_write` with a minimal answer (VOCA-95); the bench does not check
   writing skills. A scenario whose `calls` are all tools of
-  `SILENT_TOOLS` (`unload_models`, `mute_microphone`; the code
+  `SILENT_TOOLS` (`unload_models`, `mute_microphone`, `wait_for_name`; the code
   speaks the phrase, the model stays silent) passes with an empty final, and
   such a final is not counted in `empty_finals`. `--mode model` runs every scenario through the
   main model (up to six calls); `--mode gate` (the

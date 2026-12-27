@@ -78,6 +78,7 @@ def test_tool_names(tmp_path: Path) -> None:
         "unload_models",
         "load_models",
         "mute_microphone",
+        "wait_for_name",
         "skill_write",
     }
     assert "leave_room" not in names

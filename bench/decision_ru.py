@@ -225,7 +225,7 @@ def calls(
             agent_last = reading_of(request)
         else:
             continue
-        names = corpus["names"] if name == "call" else ()
+        names = case.get("names", corpus["names"]) if name == "call" else ()
         found.append((item, sorter_state(agent_last, case["phrase"], names), questions))
     return found
 
@@ -314,6 +314,8 @@ def entry(
         "phrase": item["description"] if name == "danger" else item["phrase"],
         "expect": expected(name, item),
     }
+    if name == "call" and "names" in item:
+        row["names"] = item["names"]
     if isinstance(result, str):
         row.update(status="FAIL", failure=result, ms=ms, answers=raw)
         return row
@@ -527,7 +529,9 @@ def call_table(
 ) -> list[dict[str, Any]]:
     classes: dict[str, list[dict[str, Any]]] = {"call": [], "mention": [], "plain": []}
     for row in rows:
-        classes[call_class(row["phrase"], row["expect"], names)].append(row)
+        classes[
+            call_class(row["phrase"], row["expect"], row.get("names", names))
+        ].append(row)
     table: list[dict[str, Any]] = []
     for threshold in THRESHOLDS:
         found = sum(called(row, threshold) for row in classes["call"])
@@ -608,7 +612,29 @@ def print_answer(form: dict[str, Any]) -> None:
     print(f"answer threshold chosen {form['threshold']}", flush=True)
 
 
+def call_result(rows: list[dict[str, Any]], names: Sequence[str]) -> dict[str, Any]:
+    table = call_table(rows, names)
+    threshold = call_threshold(rows, names)
+    found = next(
+        (row["found"] for row in table if row["threshold"] == threshold),
+        None,
+    )
+    return {
+        "table": table,
+        "threshold": threshold,
+        "found": found,
+        "conflict": found is None or found < CALL_FOUND,
+    }
+
+
 def print_call(form: dict[str, Any]) -> None:
+    print_call_table(form)
+    if "named" in form:
+        print(f"call names {', '.join(form['named']['names'])}", flush=True)
+        print_call_table(form["named"])
+
+
+def print_call_table(form: dict[str, Any]) -> None:
     for row in form["table"]:
         print(
             f"call threshold {row['threshold']}: found {row['found']:.3f} "
@@ -815,17 +841,12 @@ async def run(args: argparse.Namespace) -> int:
                     )
             if "call" in forms:
                 call = forms["call"]
-                call["table"] = call_table(call["cases"], corpus["names"])
-                call["threshold"] = call_threshold(call["cases"], corpus["names"])
-                call["found"] = next(
-                    (
-                        row["found"]
-                        for row in call["table"]
-                        if row["threshold"] == call["threshold"]
-                    ),
-                    None,
-                )
-                call["conflict"] = call["found"] is None or call["found"] < CALL_FOUND
+                plain = [row for row in call["cases"] if "names" not in row]
+                own = [row for row in call["cases"] if "names" in row]
+                call.update(call_result(plain, corpus["names"]))
+                if own:
+                    names = own[0]["names"]
+                    call["named"] = {"names": names, **call_result(own, names)}
                 print_call(call)
         finally:
             if load is not None:

@@ -488,6 +488,9 @@ class ActivationConfig(BaseModel):
         "на сегодня хватит",
         "мы закончили",
         "закончили",
+        "ждите обращения",
+        "жди имени",
+        "жди когда позову",
     ]
     idle_s: float = Field(default=30.0, gt=0)
     call_timeout_s: float = Field(default=1.5, gt=0)
