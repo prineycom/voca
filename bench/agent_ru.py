@@ -497,6 +497,11 @@ def skill_names(calls: list[dict[str, Any]]) -> list[str]:
     return names
 
 
+def working(call: dict[str, Any]) -> bool:
+    output = call.get("output") or {}
+    return call["name"] == "ask_agent" and output.get("event") == "working"
+
+
 def score(
     case: dict[str, Any],
     calls: list[dict[str, Any]],
@@ -505,9 +510,10 @@ def score(
 ) -> dict[str, Any]:
     names = [call["name"] for call in calls]
     required: list[str] = case["calls"]
-    silent = bool(required) and all(
-        name in SILENT_TOOLS for step in required for name in step.split("|")
-    )
+    silent = (
+        bool(required)
+        and all(name in SILENT_TOOLS for step in required for name in step.split("|"))
+    ) or (bool(calls) and working(calls[-1]))
     allowed = {name for step in required for name in step.split("|")} | set(
         case["allow"]
     )
@@ -877,6 +883,14 @@ async def model_turn(
                     ),
                 ]
             )
+        if all(working(call) for call in calls[-len(step) :]):
+            raw = {
+                "final": result.text,
+                "texts": raw_texts,
+                "retries": retries,
+                "plain_errors": plain_errors,
+            }
+            return calls, kept, texts, raw
     return (
         calls,
         None,

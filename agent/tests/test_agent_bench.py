@@ -948,3 +948,34 @@ def test_check_answer_reads_json() -> None:
     assert asyncio.run(bench.check_answer(FakeLLM("Ответ."), "Q?", [], "x")) == "other"
     failing = FakeLLM(error=TimeoutError())
     assert asyncio.run(bench.check_answer(failing, "Q?", [], "x")) == "other"
+
+
+def test_model_turn_stops_after_working(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ask = llm.FunctionToolCall(
+        call_id="a1", name="ask_agent", arguments='{"text": "Почини тесты"}'
+    )
+    fake = FakeChat([chat("", [ask]), chat("Поручение отправлено.")])
+    monkeypatch.setattr(bench, "run_chat", fake)
+    case = BY_ID["d1"]
+    calls, final, texts, _ = asyncio.run(
+        bench.model_turn(None, bench_tools(tmp_path), "Ты — VOCA.", case)
+    )
+    assert len(fake.choices) == 1
+    assert [call["name"] for call in calls] == ["ask_agent"]
+    assert calls[0]["output"]["event"] == "working"
+    assert final == ""
+    found = bench.score(case, calls, final, texts)
+    assert found["empty_final"] is False
+    assert found["russian"] is True
+    assert found["pass"] is True
+
+
+def test_empty_final_after_other_ask_events() -> None:
+    failed = bench.call_record(
+        "ask_agent", '{"text": "Почини тесты"}', {"error": "x"}, by="model"
+    )
+    found = bench.score(BY_ID["d1"], [failed], "", [])
+    assert found["empty_final"] is True
+    assert found["pass"] is False

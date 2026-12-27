@@ -135,7 +135,7 @@ Scripts:
   writing skills. A scenario whose `calls` are all tools of
   `SILENT_TOOLS` (`unload_models`, `mute_microphone`; the code
   speaks the phrase, the model stays silent) passes with an empty final, and
-  such a final is not counted in `empty_finals`. `--mode model` runs every scenario through the
+  such a final is not counted in `empty_finals`. As in production (`reply_required=False`), a model step whose calls all got `ask_agent`'s `working` ends the turn without another model step; its text is the final, and an empty one passes and is not counted in `empty_finals` either. `--mode model` runs every scenario through the
   main model (up to six calls); `--mode gate` (the
   default) first asks the decision model (`VOCA_DECISION__URL`) with the
   agent's body and gives a `work` decision (`route.decide`, threshold
