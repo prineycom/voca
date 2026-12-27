@@ -1789,7 +1789,7 @@ class VocaAgent(Agent):
                 yield event
                 continue
             if not any(named(word, self.names) for word in found):
-                self.log.write("wait_drop", stage="name")
+                self.log.write("wait_drop", stage="name", text=text)
                 self._drop_final()
                 continue
             if self.sorter is None:
@@ -1813,7 +1813,7 @@ class VocaAgent(Agent):
                 ):
                     self._set_mode("talk", "call", confidence=result.call_confidence)
                 else:
-                    self.log.write("wait_drop", stage="model", ms=result.ms)
+                    self.log.write("wait_drop", stage="model", ms=result.ms, text=text)
                     self._drop_final()
                     continue
                 passed = (text, result, ask)

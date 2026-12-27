@@ -122,7 +122,9 @@ def test_wait_drops_without_name(tmp_path: Path) -> None:
     out = asyncio.run(stepped(agent, [final("Какая погода завтра?")]))
     assert out == []
     assert sorter.seen == []
-    assert drops(events) == [{"kind": "wait_drop", "stage": "name"}]
+    assert drops(events) == [
+        {"kind": "wait_drop", "stage": "name", "text": "Какая погода завтра?"}
+    ]
     assert agent.mode == "wait"
 
 
@@ -181,7 +183,10 @@ def test_wait_other_drops(tmp_path: Path) -> None:
     agent, events = active_agent(tmp_path, sorter)
     out = asyncio.run(stepped(agent, [final(other), final(low)]))
     assert out == []
-    assert drops(events) == [{"kind": "wait_drop", "stage": "model", "ms": 40}] * 2
+    assert drops(events) == [
+        {"kind": "wait_drop", "stage": "model", "ms": 40, "text": other},
+        {"kind": "wait_drop", "stage": "model", "ms": 40, "text": low},
+    ]
     assert agent.mode == "wait"
     assert agent.passed == []
 
