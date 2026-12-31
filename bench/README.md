@@ -258,7 +258,9 @@ Scripts:
   a file are skipped), `noise` (VOCA-108: five synthetic sounds of 3 s without
   speech; counts non-empty answers). `--model` before the command picks the
   model id for every command; the tables of a model other than `asr` go to
-  `.local/bench/stt/<model>/`.
+  `.local/bench/stt/<model>/`. The service `audio` answers with TinyASR by
+  default; `report_g1_g2.md` measured Parakeet, so to compare with it start the
+  service with `VOCA_STT=parakeet`.
 - `stt_compare.py` (VOCA-108) — TinyASR against Parakeet on the same recordings
   by thresholds written before the runs: 13 rows for run 1, 16 from run 2 on
   (`bench/report_tinyasr.md`):
@@ -310,13 +312,16 @@ Scripts:
     «Benches» recipe, not the stand;
   - `--tag` (output subdirectory of `.local/bench/tts/`; empty keeps the G2 paths);
   - `--variants` (a subset of `default,ru`) and `--corpus orig|norm|stress`;
-  - `--asr-url` (Parakeet, default :8082).
+  - `--asr-url` (the recogniser of the round-trip, default :8082: TinyASR on the
+    stand; the older reports used Parakeet, so to compare with them run the
+    service `audio` with `VOCA_STT=parakeet`).
 
   Commands for the Qwen3-TTS comparison (`bench/report_qwen3_tts.md`; the bench
   server `bench/server-qwen3.json` and the stand's `tts` do not share `:8085`,
   so `scripts/down.sh agent tts` comes first):
   - `render --accent` (ruaccent before synthesis);
-  - `asr` (Parakeet round-trip of the rendered WAV into `asr.tsv`);
+  - `asr` (round-trip of the rendered WAV through `--asr-url` into `asr.tsv`; the
+    report used Parakeet, `VOCA_STT=parakeet`);
   - `blind --tags T1,T2,… [--numbers 1,2,4] [--name blind]` (for a person: blind listening of rendered tags);
   - `replies [--groups 1-3,4-6,7-9]` (several phrases as separate requests, glued into one reply WAV).
 - `tts_pipeline.py` (VOCA-5) — the text path before TTS: `accent [--omograph

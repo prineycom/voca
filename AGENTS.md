@@ -1,8 +1,8 @@
 # AGENTS.md — VOCA
 
-VOCA v4 is a local voice assistant: LiveKit carries the voice, audio.cpp
-recognises and speaks, llama-server answers, and longer work is delegated to
-Hermes. This file is the working contract for agents and contributors.
+VOCA v4 is a local voice assistant: LiveKit carries the voice, the
+TinyASR server recognises, audio.cpp speaks (and runs the spare recogniser
+Parakeet), llama-server answers, and longer work is delegated to Hermes. This file is the working contract for agents and contributors.
 
 ## Layout
 
@@ -37,7 +37,7 @@ Hermes. This file is the working contract for agents and contributors.
   `sqlite.py` — the task file `[delegation].path`; `events.py` — the event kinds (approval, question, result, failure) and states, the event on
   arrival; `danger.py` — the table of danger levels by Hermes descriptions; `voca bench delegate`), `models/`
   (`ModelControl` in `control.py`: the hybrid unload and load — `scripts/down.sh`/`up.sh`
-  for `llm` and `decision`, audio.cpp for `asr` and `tts` — and the live state;
+  for `llm` and `decision`, HTTP to the servers of `asr` (TinyASR by default) and `tts` (audio.cpp) — and the live state;
   `model.py`: the names, the state, the parsers, the `Models` port — pure), `tools/` (the main
   model's own tools: `clock.py` (`get_time`, `zoneinfo` only), `weather.py` (`get_weather`,
   Open-Meteo), `search.py` (`web_search`, Firecrawl `POST /v2/search`), `mypi.py`
@@ -149,7 +149,7 @@ stand's downloads; it is a stand check, not a CI check.
 | `VOCA_APPS_DIR` | `$HOME/Apps` | Root of downloaded tools, `apps/` in `SHA256SUMS` |
 | `VOCA_MODELS_DIR` | `$HOME/models` | Root of downloaded models, `models/` in `SHA256SUMS` |
 | `VOCA_LIVEKIT_BIN` | `$VOCA_APPS_DIR/livekit/1.13.11/livekit-server` | livekit-server release binary |
-| `VOCA_AUDIOCPP_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4/audiocpp_server` | audio.cpp server release binary (CPU); its ggml libraries sit next to it |
+| `VOCA_AUDIOCPP_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4/audiocpp_server` | audio.cpp server release binary (CPU), for the spare recogniser Parakeet; its ggml libraries sit next to it |
 | `VOCA_AUDIOCPP_CUDA_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4-cuda12.8/audiocpp_server` | audio.cpp server, CUDA 12.8 release build; the stand's TTS process (`scripts/server-tts.json`, `VOCA_TTS_PORT`) and the Qwen3-TTS bench server (`bench/server-qwen3.json`); its CUDA runtime libraries (cudart archive) and libnccl.so.2 (PyPI wheel) sit next to it; ggml is linked in |
 | `VOCA_TINYASR_LIB` | `$VOCA_APPS_DIR/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/libtinyasr.so` | TinyASR library built by `scripts/tinyasr-build.sh` |
 | `VOCA_LLAMA_BIN` | `$VOCA_APPS_DIR/llama.cpp/llama-b12167/llama-server` | llama-server of the llama.cpp CUDA release; its libraries sit next to it |
@@ -514,9 +514,10 @@ second decoding of an empty answer was tried and dropped, because it can
 invent words. TinyASR did not pass the comparison with Parakeet; it is the default by
 the engineer's decision (`bench/report_tinyasr.md`).
 
-`scripts/server.json` and `scripts/server-tts.json` set `"ui_management": true`:
-audio.cpp then accepts an explicit `POST /v1/models/load`, which `voca models
-load asr|tts` uses; the web UI stays off (`"ui": false`, `--no-ui`). `voca models unload|load llm|decision`
+`scripts/server-tinyasr.json`, `scripts/server.json` and `scripts/server-tts.json`
+set `"ui_management": true`: both the TinyASR server and audio.cpp accept an
+explicit `POST /v1/models/load` only with it, and `voca models load asr|tts`
+uses that; audio.cpp's web UI stays off (`"ui": false`, `--no-ui`). `voca models unload|load llm|decision`
 calls `scripts/down.sh` or `scripts/up.sh` for that one service (README 1.4),
 which go through `systemctl --user` when the clone's units are installed.
 
