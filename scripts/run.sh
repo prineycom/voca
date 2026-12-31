@@ -53,7 +53,7 @@ case "$name" in
     case "$VOCA_STT" in
       parakeet) command=("$VOCA_ROOT/scripts/audiocpp.sh" audio) ;;
       tinyasr) command=("$VOCA_ROOT/scripts/tinyasr.sh") ;;
-      *) fail "VOCA_STT=$VOCA_STT: ожидается parakeet или tinyasr" ;;
+      *) command=() ;;
     esac
     ready="http://127.0.0.1:$VOCA_AUDIO_PORT/health"
     wait_s=120
@@ -117,7 +117,10 @@ check() {
         fail "порт $VOCA_AGENT_PORT (VOCA_AGENT_PORT) занят"
       fi
       ;;
-    audio) "${command[@]}" --check || exit 1 ;;
+    audio)
+      [ "${#command[@]}" -gt 0 ] || fail "VOCA_STT=$VOCA_STT: ожидается parakeet или tinyasr"
+      "${command[@]}" --check || exit 1
+      ;;
     tts) "$VOCA_ROOT/scripts/audiocpp.sh" tts --check || exit 1 ;;
     llm) "$VOCA_ROOT/scripts/llama.sh" --check || exit 1 ;;
     decision) "$VOCA_ROOT/scripts/decision.sh" --check || exit 1 ;;
