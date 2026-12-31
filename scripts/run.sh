@@ -60,10 +60,14 @@ case "$name" in
     vars=(VOCA_STT VOCA_AUDIO_PORT VOCA_AUDIOCPP_BIN VOCA_TINYASR_LIB VOCA_MODELS_DIR)
     ;;
   tts)
-    command=("$VOCA_ROOT/scripts/audiocpp.sh" tts)
+    case "$VOCA_TTS" in
+      qwen3) command=("$VOCA_ROOT/scripts/audiocpp.sh" tts) ;;
+      tiny-vanya) command=("$VOCA_ROOT/scripts/tiny-vanya.sh") ;;
+      *) command=() ;;
+    esac
     ready="http://127.0.0.1:$VOCA_TTS_PORT/health"
     wait_s=120
-    vars=(VOCA_AUDIOCPP_CUDA_BIN VOCA_MODELS_DIR VOCA_TTS_PORT)
+    vars=(VOCA_TTS VOCA_TTS_PORT VOCA_AUDIOCPP_CUDA_BIN VOCA_MODELS_DIR)
     ;;
   llm)
     command=("$VOCA_ROOT/scripts/llama.sh")
@@ -121,7 +125,10 @@ check() {
       [ "${#command[@]}" -gt 0 ] || fail "VOCA_STT=$VOCA_STT: ожидается parakeet или tinyasr"
       "${command[@]}" --check || exit 1
       ;;
-    tts) "$VOCA_ROOT/scripts/audiocpp.sh" tts --check || exit 1 ;;
+    tts)
+      [ "${#command[@]}" -gt 0 ] || fail "VOCA_TTS=$VOCA_TTS: ожидается tiny-vanya или qwen3"
+      "${command[@]}" --check || exit 1
+      ;;
     llm) "$VOCA_ROOT/scripts/llama.sh" --check || exit 1 ;;
     decision) "$VOCA_ROOT/scripts/decision.sh" --check || exit 1 ;;
   esac
