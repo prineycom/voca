@@ -69,6 +69,8 @@ Known limit: now and then a very short reply comes back as an empty text, so the
 - Weights: Hugging Face `TelegramMessenger/TinyASR`, revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, licence tag apache-2.0: `en-ru-uk.tzf.gz` (English, Russian and Ukrainian) and `silero_vad.onnx.gz`. `scripts/fetch.sh` puts them in `$VOCA_MODELS_DIR/tinyasr/0b8ad96/`.
 - Server: `scripts/tinyasr.sh` renders `scripts/server-tinyasr.json` into `.local/server.json` and runs `python -m voca.stt.server`, which answers the same routes as audio.cpp on `VOCA_AUDIO_PORT`. The config: `threads: 6`, `language: ru`, `beam: 4`, 0.5 s of silence before the recording and the hint «Приней Хермес».
 
+**Word hints.** The words TinyASR should expect are in `context` of `scripts/server-tinyasr.json`, separated by spaces: «Приней Хермес». The library leans towards them, it does not guarantee them, and it ignores short common words. To add a name, add the word there and restart the recogniser: `scripts/down.sh audio`, then `scripts/up.sh audio`. Parakeet has no such list.
+
 Build and check it once:
 
 ```sh
