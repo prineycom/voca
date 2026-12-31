@@ -285,13 +285,19 @@ def is_lost(answer: Answer) -> bool:
     return total > 0 and (not answer.text.strip() or longest >= LOST_WORDS)
 
 
-def name_count(text: str, names: Collection[str]) -> int:
-    return sum(named(word, names) or word.startswith(HERMES) for word in words(text))
+def name_counts(text: str, names: Collection[str]) -> tuple[int, int]:
+    found = words(text)
+    return (
+        sum(named(word, names) for word in found),
+        sum(word.startswith(HERMES) for word in found),
+    )
 
 
 def extra_names(answer: Answer, names: Collection[str]) -> tuple[int, int]:
     reference = answer.clip.reference
-    extra = max(0, name_count(answer.text, names) - name_count(reference, names))
+    heard = name_counts(answer.text, names)
+    spoken = name_counts(reference, names)
+    extra = sum(max(0, a - b) for a, b in zip(heard, spoken, strict=True))
     excused = min(extra, reference.count(WILD))
     return extra - excused, excused
 

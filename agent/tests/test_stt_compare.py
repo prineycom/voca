@@ -197,6 +197,12 @@ def test_false_name() -> None:
     assert score(answer("Хермесу привет", reference="привет"))["false_names"] == 1
     assert score(answer("Приней Хермес", set="noise"))["false_names"] == 2
     assert score(answer("Приней да", reference="Приней да"))["false_names"] == 0
+    assert score(answer("Хермес да", reference="Приней да"))["false_names"] == 1
+    assert (
+        score(answer("Спроси Приней", reference="Спроси Хермеса"))["false_names"] == 1
+    )
+    swapped = score(answer("Хермес да", reference="Приней * да"))
+    assert (swapped["false_names"], swapped["excused_names"]) == (0, 1)
     excused = score(answer("Приней да", reference="* да"))
     assert (excused["false_names"], excused["excused_names"]) == (0, 1)
     both = score(answer("Приней Приней да", reference="* да"))
