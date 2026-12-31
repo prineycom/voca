@@ -430,6 +430,40 @@ def test_run_saves_metrics(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         command(*run_args())
 
 
+def test_process_readings(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ticks = os.sysconf("SC_CLK_TCK")
+    files = {
+        "status": "Name:\tx\nVmHWM:\t 307200 kB\nVmRSS:\t 204800 kB\n",
+        "stat": f"7 (a (b) c) S 1 2 3 4 5 6 7 8 9 10 {3 * ticks} {ticks} 99 99 0\n",
+    }
+    monkeypatch.setattr(bench, "read_proc", lambda pid_file, name: files[name])
+    pid_file = home / "server.pid"
+    assert bench.memory_mib(pid_file, "VmRSS") == 200
+    assert bench.memory_mib(pid_file, "VmHWM") == 300
+    assert bench.cpu_seconds(pid_file) == 4.0
+    files["status"] = "Name:\tx\n"
+    with pytest.raises(SystemExit, match="VmRSS"):
+        bench.memory_mib(pid_file, "VmRSS")
+
+
+def test_run_measures_cpu_on_phrases_only(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_draft(home, ROWS)
+    command("freeze")
+    calls = fake_server(monkeypatch, "tinyasr", lambda n: "")
+    monkeypatch.setattr(bench, "cpu_seconds", lambda pid_file: len(calls) * 0.02)
+    assert command(*run_args()) == 0
+    path = home / "compare" / "run-1" / "tinyasr" / "metrics.json"
+    metrics = json.loads(path.read_text())
+    assert metrics["cpu_seconds"] == pytest.approx(0.5)
+    assert metrics["phrase_seconds"] == pytest.approx(2.5)
+    assert metrics["cpu_per_second"] == pytest.approx(0.2)
+    assert metrics["speed"] == pytest.approx(1.0)
+    assert metrics["rss_peak_mib"] >= metrics["rss_mib"] > 0
+    assert metrics["rss_start_mib"] > 0
+
+
 def good() -> tuple[Metrics, Metrics]:
     parakeet: Metrics = {
         "phrases_complete": 23,
@@ -514,6 +548,9 @@ def test_report_has_no_transcripts(
     change_metrics(home, "tinyasr", {"lost": 1, "excused_names": 4})
     assert command("report", "--run", "1") == 3
     printed = capsys.readouterr().out
+    below = printed.split("Для сведения")[1]
+    for title in ("Скорость", "Секунд процессора", "Память на старте", "Пик памяти"):
+        assert title in below
     assert "не пройден" in printed
     assert "c0ffee" in printed
     assert "| 0 / 0 | 0 / 4 | да |" in printed

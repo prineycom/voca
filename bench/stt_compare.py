@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -47,7 +48,6 @@ from stt_ru import (
 
 from voca.config import Settings
 from voca.conversation.verdict import named, words
-from voca.models.model import parse_rss
 
 CORPUS_TERMS = ROOT / "bench" / "corpus" / "stt_ru_terms.tsv"
 RECORDINGS = Path("~/.voca/recordings").expanduser()
@@ -177,6 +177,11 @@ INFO = (
     ("Слов в прежних живых записях", "live_words"),
     ("Ошибки на прочитанных фразах с нарезкой, как в агенте", "adapter_errors"),
     ("Время ответа к длине записи, медиана", "rtf"),
+    ("Скорость на прочитанных фразах: секунд записи за секунду", "speed"),
+    ("Секунд процессора на секунду записи, прочитанные фразы", "cpu_per_second"),
+    ("Память на старте, МиБ", "rss_start_mib"),
+    ("Память после прогона, МиБ", "rss_mib"),
+    ("Пик памяти, МиБ", "rss_peak_mib"),
     ("Средняя загрузка машины перед прогоном", "load_average"),
 )
 SAME = ("commit", "files_sha256", "reference_sha256")
@@ -359,6 +364,8 @@ def score(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
         "noise": sum(bool(a.text.strip()) for a in sets["noise"]),
         "time_p50": statistics.median(times),
         "time_p95": p95(times),
+        "phrase_seconds": sum(a.seconds for a in phrases),
+        "speed": sum(a.seconds for a in phrases) / sum(times),
         "rtf": statistics.median(a.elapsed / a.seconds for a in phrases),
     }
 
@@ -380,15 +387,24 @@ def family_of(base_url: str) -> str:
     raise refuse(f"{base_url}: нет модели {STT_MODEL}")
 
 
-def rss_mib(pid_file: Path) -> int:
+def read_proc(pid_file: Path, name: str) -> str:
     try:
-        status = Path(f"/proc/{int(pid_file.read_text())}/status").read_text()
+        return Path(f"/proc/{int(pid_file.read_text())}/{name}").read_text()
     except (OSError, ValueError):
         raise refuse(f"{pid_file}: нет живого процесса") from None
-    value = parse_rss(status)
-    if value is None:
-        raise refuse(f"{pid_file}: у процесса нет VmRSS")
-    return value
+
+
+def memory_mib(pid_file: Path, field: str) -> int:
+    status = read_proc(pid_file, "status")
+    match = re.search(rf"^{field}:\s+(\d+) kB$", status, re.MULTILINE)
+    if match is None:
+        raise refuse(f"{pid_file}: у процесса нет {field}")
+    return int(match[1]) // 1024
+
+
+def cpu_seconds(pid_file: Path) -> float:
+    fields = read_proc(pid_file, "stat").rpartition(")")[2].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
 async def speak_terms(tts_url: str) -> int:
@@ -552,18 +568,22 @@ def load_audio(clips: list[Clip]) -> tuple[list[rtc.AudioFrame], str]:
 
 
 async def ask(
-    base_url: str, clips: list[Clip], frames: list[rtc.AudioFrame]
-) -> list[Answer]:
+    base_url: str, clips: list[Clip], frames: list[rtc.AudioFrame], pid_file: Path
+) -> tuple[list[Answer], float]:
     await recognize_batch(base_url, read_wav(FALLBACK_FILE), STT_MODEL)
     answers = []
+    before = cpu_seconds(pid_file)
+    spent = 0.0
     for clip, frame in zip(clips, frames, strict=True):
         text, elapsed = await recognize_batch(base_url, frame, STT_MODEL)
         answers.append(Answer(clip, text, duration(frame), elapsed))
+        if clip.set == "phrases":
+            spent = cpu_seconds(pid_file) - before
     vad = load_vad()
     for answer, frame in zip(answers, frames, strict=True):
         if answer.clip.set == "phrases":
             answer.adapter, _ = await recognize_adapter(base_url, frame, vad, STT_MODEL)
-    return answers
+    return answers, spent
 
 
 def save_answers(folder: Path, answers: list[Answer]) -> None:
@@ -606,7 +626,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     family = family_of(args.base_url)
     if family != FAMILIES[args.label]:
         raise refuse(f"{args.label}: на {args.base_url} отвечает {family}")
-    rss_mib(args.pid_file)
+    rss_start = memory_mib(args.pid_file, "VmRSS")
     clips = load_clips()
     frames, files_sha256 = load_audio(clips)
     names = agent_names()
@@ -619,12 +639,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         "files": len(clips),
         "files_sha256": files_sha256,
         "reference_sha256": reference["sha256"],
+        "rss_start_mib": rss_start,
     }
     folder.mkdir(parents=True)
-    answers = asyncio.run(ask(args.base_url, clips, frames))
-    metrics["rss_mib"] = rss_mib(args.pid_file)
+    answers, spent = asyncio.run(ask(args.base_url, clips, frames, args.pid_file))
+    metrics["rss_mib"] = memory_mib(args.pid_file, "VmRSS")
+    metrics["rss_peak_mib"] = memory_mib(args.pid_file, "VmHWM")
     save_answers(folder, answers)
     metrics |= score(answers, names)
+    metrics["cpu_seconds"] = spent
+    metrics["cpu_per_second"] = spent / metrics["phrase_seconds"]
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
     print(f"{args.label}: файлов {len(clips)}, {folder / 'metrics.json'}")
     return 0
