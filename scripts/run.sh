@@ -50,10 +50,14 @@ case "$name" in
     vars=(VOCA_LIVEKIT_BIN VOCA_LIVEKIT_NODE_IP)
     ;;
   audio)
-    command=("$VOCA_ROOT/scripts/audiocpp.sh" audio)
-    ready="http://127.0.0.1:8082/health"
+    case "$VOCA_STT" in
+      parakeet) command=("$VOCA_ROOT/scripts/audiocpp.sh" audio) ;;
+      tinyasr) command=("$VOCA_ROOT/scripts/tinyasr.sh") ;;
+      *) fail "VOCA_STT=$VOCA_STT: ожидается parakeet или tinyasr" ;;
+    esac
+    ready="http://127.0.0.1:$VOCA_AUDIO_PORT/health"
     wait_s=120
-    vars=(VOCA_AUDIOCPP_BIN VOCA_MODELS_DIR)
+    vars=(VOCA_STT VOCA_AUDIO_PORT VOCA_AUDIOCPP_BIN VOCA_TINYASR_LIB VOCA_MODELS_DIR)
     ;;
   tts)
     command=("$VOCA_ROOT/scripts/audiocpp.sh" tts)
@@ -113,7 +117,7 @@ check() {
         fail "порт $VOCA_AGENT_PORT (VOCA_AGENT_PORT) занят"
       fi
       ;;
-    audio) "$VOCA_ROOT/scripts/audiocpp.sh" audio --check || exit 1 ;;
+    audio) "${command[@]}" --check || exit 1 ;;
     tts) "$VOCA_ROOT/scripts/audiocpp.sh" tts --check || exit 1 ;;
     llm) "$VOCA_ROOT/scripts/llama.sh" --check || exit 1 ;;
     decision) "$VOCA_ROOT/scripts/decision.sh" --check || exit 1 ;;

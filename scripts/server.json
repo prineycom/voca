@@ -1,6 +1,6 @@
 {
   "host": "127.0.0.1",
-  "port": 8082,
+  "port": ${VOCA_AUDIO_PORT},
   "backend": "cpu",
   "threads": 6,
   "lazy_load": false,
