@@ -286,6 +286,15 @@ Scripts:
     old files with run 1.
 
   Texts and tables stay in `.local/bench/stt/`.
+- `stt_live.py --web-url URL --events FILE [--timeout 30] [--heard-only] WAV…`
+  (VOCA-108) — joins the room of a running stand as the device `bench108` and
+  plays the recordings into the microphone track in real time, with silence
+  between them. After each one it waits in `events.jsonl` for the recognised
+  text and the agent's turn, and prints the text, the length of the answer,
+  `stt_ms` and `e2e_latency_ms`; the text goes to the terminal, so keep the
+  output in `.local/`. Exit code 1: no text, no answer or an STT error.
+  `--heard-only` needs only the text. Run it against a separate stand with its
+  own ports, never the one in use.
 - `tts_ru.py` (VOCA-5) — G2 and «TTS pcm/sample rate»: `check`, `render` (30
   phrases × the variants `default` and `ru`), `listen [--from NN]` (for a
   person: plays both variants and records the answers), `soak --variant
