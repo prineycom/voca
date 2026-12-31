@@ -61,11 +61,11 @@ audiocpp_server in two processes: Parakeet-TDT 0.6B v3 (speech recognition) on t
 
 - `asr` — Parakeet, `mode: offline`: `openai.STT` posts each segment whole, without `stream=true`, and offline mode resamples any input rate.
 
-**TinyASR.** An optional recogniser for the service `audio`, chosen with `VOCA_STT=tinyasr`; the default is Parakeet (`VOCA_STT=parakeet`). TinyASR did not pass the comparison with Parakeet: it answered a one-word reply of 1.2 s with an empty text, so the agent would not hear such a reply ([bench/report_tinyasr.md](bench/report_tinyasr.md)). The cause is not known. It runs on the CPU, faster than Parakeet and in less memory.
+**TinyASR.** An optional recogniser for the service `audio`, chosen with `VOCA_STT=tinyasr`; the default is Parakeet (`VOCA_STT=parakeet`). TinyASR did not pass the comparison with Parakeet: it answered a one-word reply of 1.2 s with an empty text, so the agent would not hear such a reply ([bench/report_tinyasr.md](bench/report_tinyasr.md)). The cause is the search with `beam: 4`: the speech detector hears that reply, but the search returns no words. Since then an empty answer is decoded once more with `empty_retry_beam: 1` (`0` turns this off); the comparison has not been repeated with this rule yet. TinyASR runs on the CPU, faster than Parakeet and in less memory.
 
 - Source: `https://github.com/dkaraush/tinyasr`, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, Apache-2.0 (its `LICENSE`). There is no release binary: `scripts/tinyasr-build.sh` clones that commit and builds `libtinyasr.so` with Rust 1.99.1 into `$VOCA_APPS_DIR/tinyasr/<commit>/` (`VOCA_TINYASR_LIB`), next to `BUILD.json` with the commit, the Rust version and the sha256; `--check` compares them and builds nothing.
 - Weights: Hugging Face `TelegramMessenger/TinyASR`, revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, licence tag apache-2.0: `en-ru-uk.tzf.gz` (English, Russian and Ukrainian) and `silero_vad.onnx.gz`. `scripts/fetch.sh` puts them in `$VOCA_MODELS_DIR/tinyasr/0b8ad96/`.
-- Server: `scripts/tinyasr.sh` renders `scripts/server-tinyasr.json` into `.local/server.json` and runs `python -m voca.stt.server`, which answers the same routes as audio.cpp on `VOCA_AUDIO_PORT`. The config: `threads: 6`, `language: ru`, `beam: 4`, 0.5 s of silence before the recording and the hint «Приней Хермес».
+- Server: `scripts/tinyasr.sh` renders `scripts/server-tinyasr.json` into `.local/server.json` and runs `python -m voca.stt.server`, which answers the same routes as audio.cpp on `VOCA_AUDIO_PORT`. The config: `threads: 6`, `language: ru`, `beam: 4`, `empty_retry_beam: 1`, 0.5 s of silence before the recording and the hint «Приней Хермес».
 
 Build and check it once:
 
