@@ -1,4 +1,6 @@
+import array
 import csv
+import hashlib
 import importlib.util
 import json
 import os
@@ -29,6 +31,14 @@ def load() -> ModuleType:
 
 bench = load()
 stand = sys.modules["audio_stand"]
+stt_ru = sys.modules["stt_ru"]
+NOISE_SUMS = {
+    "silence": "55873fecc61a79e8",
+    "white": "3189a9f91c9e34ec",
+    "brown": "6374ce6d0b9f78ba",
+    "hum": "3f3c3a8f65cca203",
+    "clicks": "3be575dfc58f7aaa",
+}
 
 ROWS = [
     ["history", "s1/a", "Приней, открой окно", "0", "1", "0"],
@@ -319,6 +329,26 @@ def test_terms_corpus() -> None:
     assert [phrase.id for phrase in phrases] == [f"t{n:02d}" for n in range(1, 21)]
     for phrase in phrases:
         assert all(bench.key_found(forms, phrase.text) for forms in phrase.keys)
+
+
+def test_extended_noise() -> None:
+    old = stt_ru.synthetic_noise()
+    sums = {n: hashlib.sha256(bytes(f.data)).hexdigest() for n, f in old.items()}
+    assert {name: value[:16] for name, value in sums.items()} == NOISE_SUMS
+    sounds = stt_ru.extended_noise()
+    kinds = ("white", "brown", "clicks", "taps", "breath")
+    seeds = range(104, 108)
+    assert set(sounds) == {f"{kind}-{seed}" for kind in kinds for seed in seeds}
+    assert len({bytes(f.data) for f in [*old.values(), *sounds.values()]}) == 25
+    for frame in sounds.values():
+        assert (frame.sample_rate, frame.samples_per_channel) == (16000, 48000)
+    for seed in seeds:
+        assert stt_ru.peak(sounds[f"taps-{seed}"]) == round(stt_ru.dbfs(-15))
+        assert stt_ru.peak(sounds[f"breath-{seed}"]) == round(stt_ru.dbfs(-30))
+        breath = array.array("h", bytes(sounds[f"breath-{seed}"].data))
+        assert sum(sample != 0 for sample in breath) <= 2 * 0.8 * 16000
+    again = stt_ru.extended_noise()
+    assert all(bytes(again[n].data) == bytes(f.data) for n, f in sounds.items())
 
 
 def test_consensus_draft(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:

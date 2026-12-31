@@ -318,6 +318,38 @@ def synthetic_noise(seed: int = 103) -> dict[str, rtc.AudioFrame]:
     }
 
 
+def noise_taps(rng: random.Random) -> rtc.AudioFrame:
+    count = NOISE_RATE * NOISE_SECONDS
+    width = NOISE_RATE * 30 // 1000
+    values = [0.0] * count
+    for _ in range(8):
+        start = rng.randrange(count - width)
+        for k in range(width):
+            values[start + k] = rng.uniform(-1.0, 1.0) * (1 - k / width)
+    return pcm_frame(scaled(values, -15))
+
+
+def noise_breath(rng: random.Random) -> rtc.AudioFrame:
+    values = [0.0] * (NOISE_RATE * NOISE_SECONDS)
+    width = NOISE_RATE * 8 // 10
+    for start in (NOISE_RATE * 4 // 10, NOISE_RATE * 18 // 10):
+        for k in range(width):
+            envelope = math.sin(math.pi * k / width) ** 2
+            values[start + k] = rng.uniform(-1.0, 1.0) * envelope
+    return pcm_frame(scaled(values, -30))
+
+
+def extended_noise() -> dict[str, rtc.AudioFrame]:
+    sounds = {}
+    for seed in range(104, 108):
+        base = synthetic_noise(seed)
+        for kind in ("white", "brown", "clicks"):
+            sounds[f"{kind}-{seed}"] = base[kind]
+        sounds[f"taps-{seed}"] = noise_taps(random.Random(seed))
+        sounds[f"breath-{seed}"] = noise_breath(random.Random(seed))
+    return sounds
+
+
 def write_tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as out:
