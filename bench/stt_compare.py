@@ -82,6 +82,7 @@ class Threshold:
     rule: str
     keys: tuple[str, ...]
     passed: Callable[[Metrics, Metrics], bool]
+    since: int = 1
 
 
 THRESHOLDS = (
@@ -179,6 +180,30 @@ THRESHOLDS = (
         ("rss_mib",),
         lambda new, old: new["rss_mib"] <= 500,
     ),
+    Threshold(
+        14,
+        "Потерянные короткие реплики",
+        "не больше, чем у Parakeet",
+        ("short_lost",),
+        lambda new, old: new["short_lost"] <= old["short_lost"],
+        since=2,
+    ),
+    Threshold(
+        15,
+        "Ошибки в словах на коротких репликах",
+        "не больше чем у Parakeet + 2",
+        ("short_errors",),
+        lambda new, old: new["short_errors"] <= old["short_errors"] + 2,
+        since=2,
+    ),
+    Threshold(
+        16,
+        "Расширенный шум, 20 звуков: непустые ответы",
+        "не больше, чем у Parakeet",
+        ("noise_ext",),
+        lambda new, old: new["noise_ext"] <= old["noise_ext"],
+        since=2,
+    ),
 )
 INFO = (
     ("Слов в прочитанных фразах", "phrase_words"),
@@ -193,6 +218,12 @@ INFO = (
     ("Память после прогона, МиБ", "rss_mib"),
     ("Пик памяти, МиБ", "rss_peak_mib"),
     ("Средняя загрузка машины перед прогоном", "load_average"),
+)
+NEW_INFO = (
+    ("Слов в коротких репликах", "short_words"),
+    ("Потерянные короткие реплики, голос a", "short_lost_a"),
+    ("Потерянные короткие реплики, голос b", "short_lost_b"),
+    ("Лишние имена на новых наборах", "new_false_names"),
 )
 SAME = ("commit", "files_sha256", "reference_sha256")
 
@@ -381,6 +412,23 @@ def score(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
         "phrase_seconds": sum(a.seconds for a in phrases),
         "speed": sum(a.seconds for a in phrases) / sum(times),
         "rtf": statistics.median(a.elapsed / a.seconds for a in phrases),
+    }
+
+
+def score_new(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
+    everything = list(answers)
+    short = [answer for answer in everything if answer.clip.set == "short"]
+    noise = [answer for answer in everything if answer.clip.set == "noise-ext"]
+    lost = [a.clip.item for a in short if not normalize(a.text)]
+    rows = [align(a.clip.reference, a.text) for a in short]
+    return {
+        "short_lost": len(lost),
+        "short_lost_a": sum(item.endswith("-a") for item in lost),
+        "short_lost_b": sum(item.endswith("-b") for item in lost),
+        "short_errors": sum(row[0] for row in rows),
+        "short_words": sum(row[2] for row in rows),
+        "noise_ext": sum(bool(a.text.strip()) for a in noise),
+        "new_false_names": sum(extra_names(a, names)[0] for a in everything),
     }
 
 
@@ -654,6 +702,24 @@ def cmd_freeze_sets(args: argparse.Namespace) -> int:
     return 0
 
 
+def frozen_sets() -> dict[str, Any]:
+    path = STT_DIR / "reference" / "sets.json"
+    if not path.is_file():
+        raise refuse("новые наборы не заморожены: stt_compare.py freeze-sets")
+    saved: dict[str, Any] = json.loads(path.read_text())
+    return saved
+
+
+async def ask_new(
+    base_url: str, clips: list[Clip], frames: list[rtc.AudioFrame]
+) -> list[Answer]:
+    answers = []
+    for clip, frame in zip(clips, frames, strict=True):
+        text, elapsed = await recognize_batch(base_url, frame, STT_MODEL)
+        answers.append(Answer(clip, text, duration(frame), elapsed))
+    return answers
+
+
 async def ask(
     base_url: str, clips: list[Clip], frames: list[rtc.AudioFrame], pid_file: Path
 ) -> tuple[list[Answer], float]:
@@ -705,6 +771,7 @@ def save_answers(folder: Path, answers: list[Answer]) -> None:
 
 def cmd_run(args: argparse.Namespace) -> int:
     reference = frozen()
+    sets = frozen_sets() if args.run > 1 else None
     if changes():
         raise refuse("есть незакоммиченные изменения")
     folder = STT_DIR / "compare" / f"run-{args.run}" / args.label
@@ -716,6 +783,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     rss_start = memory_mib(args.pid_file, "VmRSS")
     clips = load_clips()
     frames, files_sha256 = load_audio(clips)
+    new_clips = load_new_clips() if sets else []
+    new_frames, sets_sha256 = load_new_audio(new_clips)
+    if sets and sets_sha256 != sets["sha256"]:
+        raise refuse("sha256 новых наборов не совпадает с sets.json")
     names = agent_names()
     metrics: Metrics = {
         "label": args.label,
@@ -728,12 +799,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         "reference_sha256": reference["sha256"],
         "rss_start_mib": rss_start,
     }
+    if sets:
+        metrics["sets_sha256"] = sets_sha256
     folder.mkdir(parents=True)
     answers, spent = asyncio.run(ask(args.base_url, clips, frames, args.pid_file))
     metrics["rss_mib"] = memory_mib(args.pid_file, "VmRSS")
     metrics["rss_peak_mib"] = memory_mib(args.pid_file, "VmHWM")
-    save_answers(folder, answers)
+    new_answers = asyncio.run(ask_new(args.base_url, new_clips, new_frames))
+    save_answers(folder, [*answers, *new_answers])
     metrics |= score(answers, names)
+    if sets:
+        metrics |= score_new(new_answers, names)
     metrics["cpu_seconds"] = spent
     metrics["cpu_per_second"] = spent / metrics["phrase_seconds"]
     (folder / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
@@ -741,13 +817,25 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def rows_of(run: int) -> list[Threshold]:
+    return [row for row in THRESHOLDS if row.since <= run]
+
+
+def info_of(run: int) -> tuple[tuple[str, str], ...]:
+    return INFO + NEW_INFO if run > 1 else INFO
+
+
+def same_of(run: int) -> tuple[str, ...]:
+    return (*SAME, "sets_sha256") if run > 1 else SAME
+
+
 def load_metrics(run: int, label: str) -> Metrics:
     path = STT_DIR / "compare" / f"run-{run}" / label / "metrics.json"
     if not path.is_file():
         raise refuse(f"нет {path}")
     metrics: Metrics = json.loads(path.read_text())
-    needed = [key for row in THRESHOLDS for key in row.keys]
-    needed += [key for _, key in INFO] + [*SAME, "started_at", "files"]
+    needed = [key for row in rows_of(run) for key in row.keys]
+    needed += [key for _, key in info_of(run)] + [*same_of(run), "started_at", "files"]
     missing = [key for key in needed if metrics.get(key) is None]
     if missing:
         raise refuse(f"{path}: нет {', '.join(missing)}")
@@ -766,22 +854,33 @@ def cmd_report(args: argparse.Namespace) -> int:
     old = load_metrics(args.run, "parakeet")
     new = load_metrics(args.run, "tinyasr")
     reference = frozen()
-    for key in SAME:
+    for key in same_of(args.run):
         if old[key] != new[key]:
             raise refuse(f"у моделей разный {key}")
     if new["reference_sha256"] != reference["sha256"]:
         raise refuse("прогон сделан на другом эталоне")
+    if args.run > 1:
+        sets = frozen_sets()
+        if new["sets_sha256"] != sets["sha256"]:
+            raise refuse("прогон сделан на других новых наборах")
+        if new["files_sha256"] != load_metrics(1, "tinyasr")["files_sha256"]:
+            raise refuse("прежние файлы не те, что у прогона 1")
     print(f"Прогон {args.run}, коммит {new['commit']}.")
     print(f"Файлов {new['files']}, sha256 набора {new['files_sha256']}.")
     print(
         f"Эталон заморожен {reference['frozen_at']}, sha256 {reference['sha256']},"
         f" спорных мест {reference['disputed']}."
     )
+    if args.run > 1:
+        print(
+            f"Новые наборы заморожены {sets['frozen_at']}, sha256 {sets['sha256']},"
+            f" записей и звуков {sets['files']}."
+        )
     print(f"Начало: Parakeet {old['started_at']}, TinyASR {new['started_at']}.\n")
     print("| № | Что меряем | TinyASR проходит, если | Parakeet | TinyASR | Итог |")
     print("| --- | --- | --- | --- | --- | --- |")
     failed = []
-    for row in THRESHOLDS:
+    for row in rows_of(args.run):
         passed = row.passed(new, old)
         if not passed:
             failed.append(str(row.number))
@@ -790,7 +889,7 @@ def cmd_report(args: argparse.Namespace) -> int:
             f" | {show(new, row.keys)} | {'да' if passed else 'нет'} |"
         )
     print("\nДля сведения:\n\n| Что | Parakeet | TinyASR |\n| --- | --- | --- |")
-    for title, key in INFO:
+    for title, key in info_of(args.run):
         print(f"| {title} | {show(old, (key,))} | {show(new, (key,))} |")
     if failed:
         print(f"\nВывод: не пройден, строки {', '.join(failed)}.")

@@ -552,14 +552,103 @@ def test_run_needs_every_file(home: Path, monkeypatch: pytest.MonkeyPatch) -> No
         command(*run_args())
 
 
+def both_models(monkeypatch: pytest.MonkeyPatch, texts: list[str], run: str) -> None:
+    for label, family in (("parakeet", "parakeet_tdt"), ("tinyasr", "tinyasr")):
+        calls = fake_server(monkeypatch, family, lambda n: texts[n])
+        assert command(*run_args(label, run)) == 0
+        assert len(calls) == len(texts)
+
+
 def full_run(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     write_draft(home, ROWS)
     command("freeze")
-    texts = expected_answers()
-    for label, family in (("parakeet", "parakeet_tdt"), ("tinyasr", "tinyasr")):
-        calls = fake_server(monkeypatch, family, lambda n: texts[n])
-        assert command(*run_args(label)) == 0
-        assert len(calls) == len(texts)
+    both_models(monkeypatch, expected_answers(), "1")
+
+
+def second_run(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_short(home)
+    command("freeze-sets")
+    short = [phrase.text for phrase in bench.load_corpus(bench.CORPUS_SHORT)]
+    voices = ["...", "Приней.", *short[2:], *short[:29], ""]
+    both_models(monkeypatch, [*expected_answers(), *voices, "Ага.", *[""] * 19], "2")
+
+
+def test_run_2_needs_sets(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    full_run(home, monkeypatch)
+    calls = fake_server(monkeypatch, "tinyasr", lambda n: "")
+    with pytest.raises(SystemExit, match="freeze-sets"):
+        command(*run_args(run="2"))
+    write_short(home)
+    command("freeze-sets")
+    changed = home / "short" / "s07-a.wav"
+    stand.write_wav(changed, tone((2000, 0.1)))
+    with pytest.raises(SystemExit, match="sha256"):
+        command(*run_args(run="2"))
+    assert calls == []
+    assert not (home / "compare" / "run-2").exists()
+
+
+def test_run_2_scores_new_sets(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    full_run(home, monkeypatch)
+    second_run(home, monkeypatch)
+    first, second = (
+        json.loads((home / "compare" / run / "tinyasr" / "metrics.json").read_text())
+        for run in ("run-1", "run-2")
+    )
+    assert "short_lost" not in first
+    assert (second["short_lost"], second["short_words"]) == (2, 82)
+    assert (second["short_lost_a"], second["short_lost_b"]) == (1, 1)
+    assert second["short_errors"] == 4
+    assert (second["noise_ext"], second["new_false_names"]) == (1, 1)
+    sets = json.loads((home / "reference" / "sets.json").read_text())
+    assert second["sets_sha256"] == sets["sha256"]
+    same = ("files", "files_sha256", "lost", "false_names", "noise", "questions")
+    assert {key: first[key] for key in same} == {key: second[key] for key in same}
+    assert (home / "compare" / "run-2" / "tinyasr" / "noise-ext.tsv").is_file()
+
+
+def report_rows(printed: str) -> list[str]:
+    table = printed.split("Для сведения")[0].splitlines()
+    return [line for line in table if line.startswith("| ") and line[2].isdigit()]
+
+
+def test_run_1_report_keeps_13_rows(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    full_run(home, monkeypatch)
+    capsys.readouterr()
+    command("report", "--run", "1")
+    before = capsys.readouterr().out
+    second_run(home, monkeypatch)
+    capsys.readouterr()
+    command("report", "--run", "1")
+    assert capsys.readouterr().out == before
+    assert len(report_rows(before)) == 13
+    assert "коротк" not in before
+    command("report", "--run", "2")
+    after = capsys.readouterr().out
+    assert [row.split(" | ")[0] for row in report_rows(after)] == [
+        f"| {number}" for number in range(1, 17)
+    ]
+    assert "Слов в коротких репликах | 82 | 82 |" in after
+    assert "Приней." not in after
+
+
+def test_report_2_needs_equal_sets(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    full_run(home, monkeypatch)
+    second_run(home, monkeypatch)
+    change_metrics(home, "tinyasr", {"sets_sha256": "other"}, "run-2")
+    with pytest.raises(SystemExit, match="sets_sha256"):
+        command("report", "--run", "2")
+    change_metrics(home, "parakeet", {"sets_sha256": "other"}, "run-2")
+    with pytest.raises(SystemExit, match="наборах"):
+        command("report", "--run", "2")
+    sets = json.loads((home / "reference" / "sets.json").read_text())
+    change = {"sets_sha256": sets["sha256"], "files_sha256": "other"}
+    for label in ("parakeet", "tinyasr"):
+        change_metrics(home, label, change, "run-2")
+    with pytest.raises(SystemExit, match="прогона 1"):
+        command("report", "--run", "2")
 
 
 def test_run_saves_metrics(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -633,6 +722,9 @@ def good() -> tuple[Metrics, Metrics]:
         "time_p50": 0.28,
         "time_p95": 0.4,
         "rss_mib": 2225,
+        "short_lost": 1,
+        "short_errors": 3,
+        "noise_ext": 1,
     }
     tinyasr = parakeet | {
         "phrases_complete": 22,
@@ -645,6 +737,7 @@ def good() -> tuple[Metrics, Metrics]:
         "time_p50": 0.3,
         "time_p95": 0.45,
         "rss_mib": 500,
+        "short_errors": 5,
     }
     return parakeet, tinyasr
 
@@ -654,7 +747,8 @@ def failed(parakeet: Metrics, tinyasr: Metrics) -> list[int]:
 
 
 def test_verdict_passes_on_the_edge() -> None:
-    assert [row.number for row in bench.THRESHOLDS] == list(range(1, 14))
+    assert [row.number for row in bench.THRESHOLDS] == list(range(1, 17))
+    assert [row.since for row in bench.THRESHOLDS] == [1] * 13 + [2] * 3
     assert failed(*good()) == []
 
 
@@ -676,6 +770,9 @@ def test_verdict_passes_on_the_edge() -> None:
         (12, {"time_p50": 0.301}),
         (12, {"time_p95": 0.451}),
         (13, {"rss_mib": 501}),
+        (14, {"short_lost": 2}),
+        (15, {"short_errors": 6}),
+        (16, {"noise_ext": 2}),
     ],
 )
 def test_verdict_each_threshold(number: int, change: Metrics) -> None:
@@ -683,8 +780,8 @@ def test_verdict_each_threshold(number: int, change: Metrics) -> None:
     assert failed(parakeet, tinyasr | change) == [number]
 
 
-def change_metrics(home: Path, label: str, change: Metrics) -> None:
-    path = home / "compare" / "run-1" / label / "metrics.json"
+def change_metrics(home: Path, label: str, change: Metrics, run: str = "run-1") -> None:
+    path = home / "compare" / run / label / "metrics.json"
     path.write_text(json.dumps(json.loads(path.read_text()) | change))
 
 
