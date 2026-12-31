@@ -52,6 +52,7 @@ DIGIT_ENDING = re.compile(
     r"|-?(?:[оы]?й|[ое]?го|[ое]?му|[оы]е|ая|ую|[оеы]м|[иы]х))(?![\w])",
     re.IGNORECASE,
 )
+DOT_DECIMAL = re.compile(r"(?<![\w.])(\d+)\.(\d)(?!\d|\.\d)")
 HALF = re.compile(r"\b(\d+) с половиной\b")
 
 
@@ -117,8 +118,13 @@ def number_words() -> dict[str, str]:
     }
 
 
+def spell_numbers(text: str) -> str:
+    text = DOT_DECIMAL.sub(r"\1,\2", DIGIT_ENDING.sub("", text))
+    return normalize_numbers(text)
+
+
 def fold_numbers(text: str) -> str:
-    words = normalize(normalize_numbers(DIGIT_ENDING.sub("", text))).split()
+    words = normalize(spell_numbers(text)).split()
     folded = " ".join(number_words().get(word, word) for word in words)
     return HALF.sub(r"\1,5", folded)
 

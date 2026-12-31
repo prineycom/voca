@@ -186,6 +186,23 @@ def test_fold_numbers_half_is_one_word(text: str) -> None:
     assert bench.fold_numbers("21,5 градуса") == "20 1,5 градуса"
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1.5", "1,5"),
+        ("на 1.5%.", "на 1,5 процента"),
+        ("7.30", "7 30"),
+        ("12.45", "12 40 5"),
+        ("16.00", "16 0"),
+        ("23.3.2026", "20 3 3 2 1000 20 6"),
+        ("версия 1.2.3", "версия 1 2 3"),
+        ("v1.5", "v1 5"),
+    ],
+)
+def test_fold_numbers_dot(text: str, expected: str) -> None:
+    assert bench.fold_numbers(text) == expected
+
+
 def test_corpus_phrase_10() -> None:
     phrases = {phrase.id: phrase for phrase in bench.load_corpus()}
     assert len(phrases) == 25
