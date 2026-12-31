@@ -260,7 +260,8 @@ Scripts:
   model id for every command; the tables of a model other than `asr` go to
   `.local/bench/stt/<model>/`.
 - `stt_compare.py` (VOCA-108) — TinyASR against Parakeet on the same recordings
-  by 13 thresholds written before the run (`bench/report_tinyasr.md`):
+  by thresholds written before the runs: 13 rows for run 1, 16 from run 2 on
+  (`bench/report_tinyasr.md`):
   - `terms --tts-url URL` — speaks the 20 phrases with English terms of
     `corpus/stt_ru_terms.tsv` with a Qwen3-TTS server;
   - `consensus --base-url URL` — runs three other recognisers over
@@ -269,11 +270,20 @@ Scripts:
     rest, `*` for what cannot be established;
   - `freeze` — checks the draft and writes `reference.tsv` with its sha256;
     refused after the first run;
+  - `short --tts-url URL --model M --preset P --voice a|b` — speaks the 30 short
+    replies of `corpus/stt_ru_short.tsv` with one voice into `short/`, every
+    file at the same loudness; it overwrites the files, so never call it after
+    `freeze-sets`;
+  - `freeze-sets` — writes `reference/sets.json`: one sha256 over the 60 short
+    files and the 20 sounds of `extended_noise()`; refused when it exists or
+    after run 2;
   - `run --run N --label parakeet|tinyasr|tinyasr-nobias --base-url URL
     --pid-file FILE` — one model over every recording; needs a frozen reference
-    and a clean git tree, and never overwrites a run;
+    and a clean git tree, and never overwrites a run; from run 2 on it also
+    needs `sets.json` and adds the short replies and the 20 sounds;
   - `report --run N` — the table without transcripts; exit code 0 passed,
-    3 not passed, 1 missing or unequal data.
+    3 not passed, 1 missing or unequal data; from run 2 on it also compares the
+    old files with run 1.
 
   Texts and tables stay in `.local/bench/stt/`.
 - `tts_ru.py` (VOCA-5) — G2 and «TTS pcm/sample rate»: `check`, `render` (30
@@ -380,7 +390,7 @@ The STT-only audio scripts need `scripts/up.sh audio`; the ones that synthesise
 with Supertonic (`tts_ru.py`, `tts_pipeline.py`, `tts_prepare.py render`,
 `audio_parallel.py`) need the Supertonic server of the README 0.2 «Benches»
 recipe on `:8082` instead (it holds `asr` too); their corpora are
-`bench/corpus/stt_ru.tsv`, `stt_ru_terms.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
+`bench/corpus/stt_ru.tsv`, `stt_ru_terms.tsv`, `stt_ru_short.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
 `tts_ru_stress.tsv`, `tts_pipeline.json` and `tts_prepare.json`; their recordings, synthesis and
 tables go to `.local/bench/{stt,tts,parallel,pipeline,prepare}/`.
 The G6 corpus `bench/corpus/g6_turns.txt` is read aloud by a person; the
@@ -397,6 +407,18 @@ VOCA_STT=tinyasr VOCA_AUDIO_PORT=18088 scripts/up.sh --direct audio
 uv run --project agent python bench/stt_compare.py run --run 1 --label tinyasr --base-url http://127.0.0.1:18088/v1 --pid-file .local/run/audio.pid
 scripts/down.sh audio
 uv run --project agent python bench/stt_compare.py report --run 1
+```
+
+Before run 2 the short replies are spoken by two voices and frozen: voice `a` by
+a copy of the stand's `tts`, voice `b` by `bench/server-qwen3.json` (README 0.2)
+rendered with another port:
+
+```sh
+VOCA_TTS_PORT=18085 scripts/up.sh --direct tts
+uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18085/v1 --model tts --preset clone-perf --voice a
+scripts/down.sh tts
+uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18089/v1 --model qwen-1.7b-perf --preset clone --voice b
+uv run --project agent python bench/stt_compare.py freeze-sets
 ```
 
 `consensus` asks the bench server `bench/server-stt-ref.json` (audio.cpp, CPU,
