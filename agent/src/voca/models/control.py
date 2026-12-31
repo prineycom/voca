@@ -244,9 +244,9 @@ class ModelControl:
             raise ModelError(f"{name}: загрузка не удалась: {error}") from None
         if response.status_code == 403:
             raise ModelError(
-                "audiocpp отказал в загрузке (403): нужен "
-                f'"ui_management": true в scripts/{server.config.name}, '
-                f"перезапуск {server.service}"
+                f"{server.service} отказал в загрузке (403): нужен "
+                f'"ui_management": true в шаблоне сервера {server.service} '
+                f"в scripts/, перезапуск {server.service}"
             )
         if response.status_code != 200:
             raise ModelError(

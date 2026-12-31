@@ -314,14 +314,14 @@ def test_tts_on_its_own_server(tmp_path: Path) -> None:
     ]
 
 
-def test_load_tts_403_names_its_template(tmp_path: Path) -> None:
+def test_load_tts_403_names_its_service(tmp_path: Path) -> None:
     env = Env(
         tmp_path,
         {"audio": 13, "tts": 14},
         audio={"tts": False},
         responses={"/v1/models/load": 403},
     )
-    with pytest.raises(ModelError, match="scripts/server-tts.json"):
+    with pytest.raises(ModelError, match="шаблоне сервера tts"):
         asyncio.run(env.control(split=True).load(["tts"]))
 
 
