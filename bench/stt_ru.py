@@ -83,9 +83,9 @@ def duration(frame: rtc.AudioFrame) -> float:
     return frame.samples_per_channel / frame.sample_rate
 
 
-def load_corpus() -> list[Phrase]:
+def load_corpus(path: Path = CORPUS) -> list[Phrase]:
     phrases = []
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         id_, text, keys = line.split("\t")
         phrases.append(Phrase(id_, text, [key.split("/") for key in keys.split("|")]))
     return phrases

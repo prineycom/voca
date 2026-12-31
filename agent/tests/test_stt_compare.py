@@ -1,0 +1,470 @@
+import csv
+import importlib.util
+import json
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+from livekit import rtc
+
+BENCH = Path(__file__).resolve().parents[2] / "bench"
+NAMES = frozenset({"приней", "priney", "приня"})
+Metrics = dict[str, Any]
+
+
+def load() -> ModuleType:
+    sys.path.insert(0, str(BENCH))
+    path = BENCH / "stt_compare.py"
+    spec = importlib.util.spec_from_file_location("stt_compare", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["stt_compare"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+bench = load()
+stand = sys.modules["audio_stand"]
+
+ROWS = [
+    ["history", "s1/a", "Приней, открой окно", "0", "1", "0"],
+    ["history", "s1/b", "Спроси у Хермеса * погоду", "1", "0", "1"],
+    ["live", "001", "Закрой дверь", "0", "0", "0"],
+]
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    stt = tmp_path / "stt"
+    recordings = tmp_path / "recordings"
+    monkeypatch.setattr(bench, "STT_DIR", stt)
+    monkeypatch.setattr(bench, "RECORDINGS", recordings)
+    monkeypatch.setattr(bench, "changes", lambda: "")
+    monkeypatch.setattr(bench, "head", lambda: "c0ffee")
+    tone = rtc.AudioFrame(
+        data=b"\x00\x10" * 1600,
+        sample_rate=16000,
+        num_channels=1,
+        samples_per_channel=1600,
+    )
+    index = ""
+    for name in ("a", "b"):
+        stand.write_wav(recordings / "s1" / f"{name}.wav", tone)
+        row = {"session_id": "s1", "item_id": name, "text": "СЕКРЕТ", "segments": []}
+        index += json.dumps(row, ensure_ascii=False) + "\n"
+    (recordings / "index.jsonl").write_text(index, encoding="utf-8")
+    stand.write_wav(stt / "live" / "001.wav", tone)
+    for phrase in bench.load_corpus():
+        stand.write_wav(stt / f"{phrase.id}.wav", tone)
+    for phrase in bench.load_corpus(bench.CORPUS_TERMS):
+        stand.write_wav(stt / "terms" / f"{phrase.id}.wav", tone)
+    return stt
+
+
+def write_draft(stt: Path, rows: list[list[str]]) -> None:
+    bench.write_tsv(stt / "reference" / "draft.tsv", bench.DRAFT_HEADER, rows)
+    bench.write_tsv(
+        stt / "reference" / "consensus.tsv", ["set", "item"], [row[:2] for row in ROWS]
+    )
+
+
+def command(*argv: str) -> int:
+    args = bench.build_parser().parse_args(argv)
+    code = bench.COMMANDS[args.command](args)
+    assert isinstance(code, int)
+    return code
+
+
+def run_args(label: str = "tinyasr", run: str = "1") -> list[str]:
+    pid_file = bench.STT_DIR / "server.pid"
+    pid_file.write_text(str(os.getpid()))
+    return [
+        "run",
+        "--label",
+        label,
+        "--base-url",
+        "http://127.0.0.1:9/v1",
+        "--pid-file",
+        str(pid_file),
+        "--run",
+        run,
+    ]
+
+
+def fake_server(
+    monkeypatch: pytest.MonkeyPatch, family: str, answer: Callable[[int], str]
+) -> list[int]:
+    calls: list[int] = []
+
+    async def batch(
+        base_url: str, frame: rtc.AudioFrame, model: str
+    ) -> tuple[str, float]:
+        calls.append(frame.samples_per_channel)
+        return answer(len(calls) - 1), 0.1
+
+    async def adapter(
+        base_url: str, frame: rtc.AudioFrame, vad: object, model: str
+    ) -> tuple[str, int]:
+        return "", 0
+
+    monkeypatch.setattr(bench, "recognize_batch", batch)
+    monkeypatch.setattr(bench, "recognize_adapter", adapter)
+    monkeypatch.setattr(bench, "load_vad", lambda: None)
+    monkeypatch.setattr(bench, "family_of", lambda url: family)
+    monkeypatch.setattr(bench, "agent_names", lambda: NAMES)
+    monkeypatch.setattr(bench, "FALLBACK_FILE", bench.STT_DIR / "01.wav")
+    return calls
+
+
+def expected_answers() -> list[str]:
+    phrases = [phrase.text for phrase in bench.load_corpus()]
+    terms = [phrase.text for phrase in bench.load_corpus(bench.CORPUS_TERMS)]
+    saved = ["Приней, открой окно.", "Спроси у Хермеса про погоду?", "Закрой дверь."]
+    return ["разогрев", *phrases, *saved, *terms, *[""] * 5]
+
+
+def test_align_wildcard() -> None:
+    assert bench.align("открой * окно", "открой большое окно") == (0, 0, 2)
+    assert bench.align("открой * окно", "открой окно") == (0, 0, 2)
+    assert bench.align("открой * окно", "открой очень большое окно") == (1, 0, 2)
+    assert bench.align("открой * окно", "закрой это окно") == (1, 0, 2)
+    assert bench.align("*", "что угодно") == (1, 0, 0)
+    assert bench.align("*", "") == (0, 0, 0)
+    assert bench.align("в 5 * 6 часов", "в пять или шесть часов") == (0, 0, 4)
+
+
+def test_align_folds_numbers() -> None:
+    assert bench.align("двадцать третьего марта", "23-го марта") == (0, 0, 3)
+    assert bench.align("двадцать третьего марта", "24 марта") == (1, 0, 3)
+
+
+def test_longest_deletion() -> None:
+    assert bench.align("а б в г д", "а д") == (3, 3, 5)
+    assert bench.align("а б в г д", "а в д") == (2, 1, 5)
+    assert bench.align("а б в г", "") == (4, 4, 4)
+    assert bench.align("а б * в г д", "а д") == (3, 3, 5)
+    assert bench.align("а б в г", "х") == (4, 3, 4)
+    assert bench.align("а б", "а б в г д е") == (4, 0, 2)
+
+
+def answer(text: str, **clip: Any) -> Any:
+    fields = {"set": "history", "item": "x", "reference": "", "question": False}
+    fields |= {"name": False, "hermes": False, "keys": []}
+    return bench.Answer(bench.Clip(**(fields | clip)), text, 1.0, 0.1)
+
+
+def score(*answers: Any) -> Metrics:
+    metrics: Metrics = bench.score([*filler(), *answers], NAMES)
+    return metrics
+
+
+def filler() -> list[Any]:
+    text = "Проверка"
+    keys = [["проверка"]]
+    return [answer(text, set="phrases", reference=text, keys=keys)] * 25
+
+
+def test_lost_speech() -> None:
+    reference = "а б в г д"
+    assert score(answer("а д", reference=reference))["lost"] == 1
+    assert score(answer("а г д", reference=reference))["lost"] == 0
+    assert score(answer(" ", reference="да"))["lost"] == 1
+    assert score(answer("", reference="*"))["lost"] == 0
+    assert score(answer("", set="noise"))["lost"] == 0
+    assert score(answer("", set="terms", reference="да"))["lost"] == 1
+
+
+def test_names() -> None:
+    called = {"reference": "Приней, привет", "name": True}
+    assert score(answer("Приней, привет", **called))["names"] == 1
+    assert score(answer("Принеи привет", **called))["names"] == 1
+    assert score(answer("Привет", **called))["names"] == 0
+    asked = {"reference": "Спроси Хермеса", "hermes": True}
+    assert score(answer("спроси хермеса", **asked))["hermes"] == 1
+    assert score(answer("спроси Гермеса", **asked))["hermes"] == 0
+    assert score(answer("спроси Хермес", **asked))["hermes"] == 0
+
+
+def test_false_name() -> None:
+    assert score(answer("Приней привет", reference="привет"))["false_names"] == 1
+    assert score(answer("Хермесу привет", reference="привет"))["false_names"] == 1
+    assert score(answer("Приней Хермес", set="noise"))["false_names"] == 2
+    assert score(answer("Приней да", reference="Приней да"))["false_names"] == 0
+    assert score(answer("Приней да", reference="* да"))["false_names"] == 0
+    assert score(answer("Приней Приней да", reference="* да"))["false_names"] == 1
+
+
+def test_questions_terms_noise() -> None:
+    metrics = score(
+        answer("Готово?", reference="Готово?", question=True),
+        answer("Готово.", reference="Готово?", question=True),
+        answer("Готово?", reference="Готово."),
+        answer("Проверь JSON", set="terms", reference="json", keys=[["json"]]),
+        answer("Проверь джейсон", set="terms", reference="json", keys=[["json"]]),
+        answer("", set="noise"),
+        answer("Yeah.", set="noise"),
+    )
+    assert (metrics["questions"], metrics["false_questions"]) == (1, 1)
+    assert metrics["terms"] == 1
+    assert metrics["noise"] == 1
+
+
+def test_phrase_metrics() -> None:
+    metrics = score(
+        answer(
+            "Поезд в 19:45",
+            set="phrases",
+            reference="Поезд в двенадцать сорок пять",
+            keys=[["двенадцать", "12"], ["поезд"]],
+        )
+    )
+    assert metrics["phrases_complete"] == 25
+    assert metrics["phrase_errors"] == 1
+    assert metrics["phrase_words"] == 30
+    assert metrics["phrase_cer"] > 0
+    assert metrics["time_p50"] == metrics["time_p95"] == 0.1
+
+
+def test_terms_corpus() -> None:
+    phrases = bench.load_corpus(bench.CORPUS_TERMS)
+    assert [phrase.id for phrase in phrases] == [f"t{n:02d}" for n in range(1, 21)]
+    for phrase in phrases:
+        assert all(bench.key_found(forms, phrase.text) for forms in phrase.keys)
+
+
+def test_consensus_draft(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    texts = {
+        "gigaam-e2e-rnnt": ["В пять часов.", "Да", ""],
+        "gigaam-e2e-ctc": ["в 5 часов", "Нет", ""],
+        "qwen3-asr": ["В 5 часов", "Да", ""],
+    }
+
+    async def batch(
+        base_url: str, frame: rtc.AudioFrame, model: str
+    ) -> tuple[str, float]:
+        return texts[model].pop(0), 0.1
+
+    monkeypatch.setattr(bench, "recognize_batch", batch)
+    monkeypatch.setattr(bench, "health", lambda url: {})
+    assert command("consensus", "--base-url", "http://127.0.0.1:9/v1") == 0
+    rows = bench.read_tsv(home / "reference" / "draft.tsv")
+    assert [(row["set"], row["item"], row["text"]) for row in rows] == [
+        ("history", "s1/a", "В пять часов."),
+        ("history", "s1/b", ""),
+        ("live", "001", ""),
+    ]
+    assert "СЕКРЕТ" not in (home / "reference" / "consensus.tsv").read_text()
+    with pytest.raises(SystemExit, match="draft.tsv"):
+        command("consensus", "--base-url", "http://127.0.0.1:9/v1")
+
+
+def test_freeze(home: Path) -> None:
+    write_draft(home, ROWS)
+    assert command("freeze") == 0
+    saved = json.loads((home / "reference" / "reference.json").read_text())
+    assert saved["sha256"] == bench.digest(home / "reference" / "reference.tsv")
+    assert saved["disputed"] == 1
+    assert saved["frozen_at"]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        ["live", "001", "", "0", "0", "0"],
+        ["live", "001", "Закрой дверь", "", "0", "0"],
+        ["live", "001", "Закрой дверь", "0", "1", "0"],
+        ["live", "001", "Закрой дверь", "0", "0", "1"],
+        ["live", "002", "Закрой дверь", "0", "0", "0"],
+    ],
+)
+def test_freeze_refuses_bad_rows(home: Path, row: list[str]) -> None:
+    write_draft(home, [*ROWS[:2], row])
+    with pytest.raises(SystemExit):
+        command("freeze")
+    assert not (home / "reference" / "reference.json").exists()
+
+
+def test_freeze_refuses_after_run(home: Path) -> None:
+    write_draft(home, ROWS)
+    (home / "compare").mkdir()
+    with pytest.raises(SystemExit, match="compare"):
+        command("freeze")
+
+
+def test_run_needs_frozen_reference(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = fake_server(monkeypatch, "tinyasr", lambda n: "")
+    with pytest.raises(SystemExit, match="freeze"):
+        command(*run_args())
+    write_draft(home, ROWS)
+    command("freeze")
+    reference = home / "reference" / "reference.tsv"
+    frozen = reference.read_text(encoding="utf-8")
+    reference.write_text(frozen + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="sha256"):
+        command(*run_args())
+    reference.write_text(frozen, encoding="utf-8")
+    monkeypatch.setattr(bench, "changes", lambda: " M bench/stt_compare.py")
+    with pytest.raises(SystemExit, match="незакоммиченные"):
+        command(*run_args())
+    assert calls == []
+    assert not (home / "compare").exists()
+
+
+def test_run_refuses_wrong_server(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_server(monkeypatch, "parakeet_tdt", lambda n: "")
+    write_draft(home, ROWS)
+    command("freeze")
+    with pytest.raises(SystemExit, match="parakeet_tdt"):
+        command(*run_args("tinyasr"))
+    assert calls == []
+
+
+def test_run_needs_every_file(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_server(monkeypatch, "tinyasr", lambda n: "")
+    write_draft(home, ROWS)
+    command("freeze")
+    (home / "terms" / "t20.wav").unlink()
+    with pytest.raises(SystemExit, match="t20"):
+        command(*run_args())
+
+
+def full_run(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_draft(home, ROWS)
+    command("freeze")
+    texts = expected_answers()
+    for label, family in (("parakeet", "parakeet_tdt"), ("tinyasr", "tinyasr")):
+        calls = fake_server(monkeypatch, family, lambda n: texts[n])
+        assert command(*run_args(label)) == 0
+        assert len(calls) == len(texts)
+
+
+def test_run_saves_metrics(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    full_run(home, monkeypatch)
+    folder = home / "compare" / "run-1" / "tinyasr"
+    metrics = json.loads((folder / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["commit"] == "c0ffee"
+    assert metrics["family"] == "tinyasr"
+    assert metrics["phrases_complete"] == 25
+    assert metrics["phrase_errors"] == metrics["history_errors"] == 0
+    assert (metrics["names"], metrics["hermes"], metrics["terms"]) == (1, 1, 20)
+    assert metrics["lost"] == metrics["false_names"] == metrics["noise"] == 0
+    assert metrics["rss_mib"] > 0
+    with (folder / "history.tsv").open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file, delimiter="\t"))
+    assert [row["item"] for row in rows] == ["s1/a", "s1/b"]
+    with pytest.raises(SystemExit, match="run-1"):
+        command(*run_args())
+
+
+def good() -> tuple[Metrics, Metrics]:
+    parakeet: Metrics = {
+        "phrases_complete": 23,
+        "phrase_errors": 8,
+        "phrase_words": 210,
+        "phrase_cer": 0.024,
+        "history_errors": 5,
+        "history_words": 105,
+        "lost": 1,
+        "names": 3,
+        "hermes": 2,
+        "false_names": 0,
+        "terms": 15,
+        "questions": 6,
+        "false_questions": 1,
+        "noise": 0,
+        "time_p50": 0.28,
+        "time_p95": 0.4,
+        "rss_mib": 2225,
+    }
+    tinyasr = parakeet | {
+        "phrases_complete": 22,
+        "phrase_errors": 12,
+        "phrase_cer": 0.039,
+        "history_errors": 7,
+        "lost": 0,
+        "terms": 13,
+        "questions": 5,
+        "time_p50": 0.3,
+        "time_p95": 0.45,
+        "rss_mib": 500,
+    }
+    return parakeet, tinyasr
+
+
+def failed(parakeet: Metrics, tinyasr: Metrics) -> list[int]:
+    return [row.number for row in bench.THRESHOLDS if not row.passed(tinyasr, parakeet)]
+
+
+def test_verdict_passes_on_the_edge() -> None:
+    assert [row.number for row in bench.THRESHOLDS] == list(range(1, 14))
+    assert failed(*good()) == []
+
+
+@pytest.mark.parametrize(
+    ("number", "change"),
+    [
+        (1, {"phrases_complete": 21}),
+        (2, {"phrase_errors": 13}),
+        (3, {"phrase_cer": 0.0391}),
+        (4, {"history_errors": 8}),
+        (5, {"lost": 1}),
+        (6, {"names": 2}),
+        (7, {"hermes": 1}),
+        (8, {"false_names": 1}),
+        (9, {"terms": 12}),
+        (10, {"questions": 4}),
+        (10, {"false_questions": 2}),
+        (11, {"noise": 1}),
+        (12, {"time_p50": 0.301}),
+        (12, {"time_p95": 0.451}),
+        (13, {"rss_mib": 501}),
+    ],
+)
+def test_verdict_each_threshold(number: int, change: Metrics) -> None:
+    parakeet, tinyasr = good()
+    assert failed(parakeet, tinyasr | change) == [number]
+
+
+def change_metrics(home: Path, label: str, change: Metrics) -> None:
+    path = home / "compare" / "run-1" / label / "metrics.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | change))
+
+
+def test_report_has_no_transcripts(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    full_run(home, monkeypatch)
+    calm = {"rss_mib": 100, "time_p50": 0.1, "time_p95": 0.1}
+    change_metrics(home, "tinyasr", calm)
+    assert command("report", "--run", "1") == 0
+    change_metrics(home, "tinyasr", {"lost": 1})
+    assert command("report", "--run", "1") == 3
+    printed = capsys.readouterr().out
+    assert "не пройден" in printed
+    assert "c0ffee" in printed
+    for text in [*(row[2] for row in ROWS), *expected_answers()[1:-5]]:
+        assert text not in printed
+    for word in ("Приней, открой", "дверь", "погоду", "s1/a"):
+        assert word not in printed
+
+
+def test_report_needs_equal_runs(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(SystemExit, match="metrics.json"):
+        command("report", "--run", "1")
+    full_run(home, monkeypatch)
+    for key in ("commit", "files_sha256", "reference_sha256"):
+        path = home / "compare" / "run-1" / "tinyasr" / "metrics.json"
+        saved = path.read_text()
+        change_metrics(home, "tinyasr", {key: "other"})
+        with pytest.raises(SystemExit, match=key):
+            command("report", "--run", "1")
+        path.write_text(saved)
+    change_metrics(home, "tinyasr", {"lost": None})
+    with pytest.raises(SystemExit, match="lost"):
+        command("report", "--run", "1")

@@ -1,0 +1,20 @@
+t01	Создай новый pull request в основной репозиторий.	pull request/pullrequest
+t02	Посмотри логи в Docker за последний час.	docker
+t03	Запусти deploy на тестовый сервер.	deploy
+t04	Когда закончится build проекта?	build
+t05	Открой issue про ошибку входа.	issue
+t06	Сделай commit и отправь изменения.	commit
+t07	Проверь статус кластера Kubernetes.	kubernetes
+t08	Обнови список в package manager.	package manager
+t09	Какая версия Python стоит на сервере?	python
+t10	Напиши тест для этого endpoint.	endpoint/end point
+t11	Перенеси задачу в backlog до понедельника.	backlog/back log
+t12	Добавь workflow для проверки кода.	workflow/work flow
+t13	Почему упал pipeline после обеда?	pipeline/pipe line
+t14	Открой GitHub и найди последний релиз.	github/git hub
+t15	Сделай code review этой ветки.	code review
+t16	Перезапусти frontend после обновления.	frontend/front end
+t17	Проверь, отвечает ли backend сейчас.	backend/back end
+t18	Сохрани ответ в формате JSON.	json
+t19	Сколько места занимает Linux на диске?	linux
+t20	Найди в Telegram сообщение про встречу.	telegram
