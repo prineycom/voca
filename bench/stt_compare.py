@@ -1,8 +1,10 @@
 import argparse
+import array
 import asyncio
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 import statistics
@@ -31,6 +33,7 @@ from stt_ru import (
     FALLBACK_FILE,
     STT_DIR,
     cer,
+    dbfs,
     duration,
     fold_numbers,
     has_question,
@@ -39,9 +42,11 @@ from stt_ru import (
     load_vad,
     normalize,
     p95,
+    peak,
     recognize_adapter,
     recognize_batch,
     spell_numbers,
+    split_frames,
     synthetic_noise,
     write_tsv,
 )
@@ -50,6 +55,7 @@ from voca.config import Settings
 from voca.conversation.verdict import named, words
 
 CORPUS_TERMS = ROOT / "bench" / "corpus" / "stt_ru_terms.tsv"
+CORPUS_SHORT = ROOT / "bench" / "corpus" / "stt_ru_short.tsv"
 RECORDINGS = Path("~/.voca/recordings").expanduser()
 REFERENCE_MODELS = ("gigaam-e2e-rnnt", "gigaam-e2e-ctc", "qwen3-asr")
 FAMILIES = {
@@ -61,6 +67,9 @@ DRAFT_HEADER = ["set", "item", "text", "question", "name", "hermes"]
 WILD = "*"
 HERMES = "хермес"
 LOST_WORDS = 3
+VOICES = ("a", "b")
+SPEECH_LEVEL = -21
+PEAK_LEVEL = -1
 
 Metrics = dict[str, Any]
 
@@ -243,6 +252,7 @@ def audio_path(set_: str, item: str) -> Path:
         "history": RECORDINGS,
         "live": STT_DIR / "live",
         "terms": STT_DIR / "terms",
+        "short": STT_DIR / "short",
     }
     return folders.get(set_, STT_DIR) / f"{item}.wav"
 
@@ -424,6 +434,46 @@ async def speak_terms(tts_url: str) -> int:
 
 def cmd_terms(args: argparse.Namespace) -> int:
     return asyncio.run(speak_terms(args.tts_url))
+
+
+def level_speech(frame: rtc.AudioFrame) -> rtc.AudioFrame:
+    parts = [array.array("h", bytes(part.data)) for part in split_frames(frame)]
+    powers = [sum(sample**2 for sample in part) / len(part) for part in parts]
+    loudest = max(powers, default=0)
+    if not loudest:
+        raise refuse("пустой звук")
+    speech = [
+        sample
+        for part, power in zip(parts, powers, strict=True)
+        if power >= loudest / 100
+        for sample in part
+    ]
+    level = math.sqrt(sum(sample**2 for sample in speech) / len(speech))
+    gain = min(dbfs(SPEECH_LEVEL) / level, dbfs(PEAK_LEVEL) / peak(frame))
+    samples = [round(sample * gain) for part in parts for sample in part]
+    return rtc.AudioFrame(
+        data=array.array("h", samples).tobytes(),
+        sample_rate=frame.sample_rate,
+        num_channels=1,
+        samples_per_channel=len(samples),
+    )
+
+
+async def speak_short(tts_url: str, model: str, preset: str, voice: str) -> int:
+    tts = make_tts(tts_url, preset, "ru", model=model, sample_rate=24000)
+    phrases = load_corpus(CORPUS_SHORT)
+    for phrase in phrases:
+        item = f"{phrase.id}-{voice}"
+        frame, _, _ = await synthesize(tts, phrase.text)
+        write_wav(audio_path("short", item), level_speech(frame))
+        print(f"{item}\t{duration(frame):.2f} с")
+    await tts.aclose()
+    print(f"озвучено реплик {len(phrases)}")
+    return 0
+
+
+def cmd_short(args: argparse.Namespace) -> int:
+    return asyncio.run(speak_short(args.tts_url, args.model, args.preset, args.voice))
 
 
 def recorded() -> list[tuple[str, str]]:
@@ -717,6 +767,7 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "terms": cmd_terms,
+    "short": cmd_short,
     "consensus": cmd_consensus,
     "freeze": cmd_freeze,
     "run": cmd_run,
@@ -729,6 +780,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     terms = sub.add_parser("terms")
     terms.add_argument("--tts-url", required=True)
+    short = sub.add_parser("short")
+    short.add_argument("--tts-url", required=True)
+    short.add_argument("--model", required=True)
+    short.add_argument("--preset", required=True)
+    short.add_argument("--voice", required=True, choices=VOICES)
     consensus = sub.add_parser("consensus")
     consensus.add_argument("--base-url", required=True)
     sub.add_parser("freeze")

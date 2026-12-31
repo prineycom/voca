@@ -331,6 +331,74 @@ def test_terms_corpus() -> None:
         assert all(bench.key_found(forms, phrase.text) for forms in phrase.keys)
 
 
+def test_short_corpus() -> None:
+    phrases = bench.load_corpus(bench.CORPUS_SHORT)
+    assert [phrase.id for phrase in phrases] == [f"s{n:02d}" for n in range(1, 31)]
+    assert len({phrase.text for phrase in phrases}) == 30
+    counts = [len(bench.reference_words(phrase.text)) for phrase in phrases]
+    assert set(counts) == {1, 2, 3}
+    assert sum(counts) == 41
+    for phrase in phrases:
+        assert all(bench.key_found(forms, phrase.text) for forms in phrase.keys)
+
+
+def tone(*parts: tuple[int, float]) -> rtc.AudioFrame:
+    samples = array.array("h")
+    for level, seconds in parts:
+        samples.extend([level, -level] * round(24000 * seconds / 2))
+    return rtc.AudioFrame(
+        data=samples.tobytes(),
+        sample_rate=24000,
+        num_channels=1,
+        samples_per_channel=len(samples),
+    )
+
+
+def test_short_loudness() -> None:
+    speech = round(stt_ru.dbfs(-21))
+    for level in (200, 9000):
+        quiet = level // 20
+        frame = bench.level_speech(tone((quiet, 0.2), (level, 0.4), (0, 0.2)))
+        samples = array.array("h", bytes(frame.data))
+        assert (frame.sample_rate, len(samples)) == (24000, 19200)
+        assert samples[7200] == pytest.approx(speech, abs=1)
+        assert samples[0] == pytest.approx(speech * quiet / level, abs=1)
+        assert samples[-1] == 0
+    spike = bench.level_speech(tone((100, 0.39), (12000, 0.0001)))
+    assert stt_ru.peak(spike) == round(stt_ru.dbfs(-1))
+    for empty in (tone((0, 0.2)), tone()):
+        with pytest.raises(SystemExit, match="пустой"):
+            bench.level_speech(empty)
+
+
+def test_short_voices(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[Any] = []
+
+    class FakeTTS:
+        async def aclose(self) -> None:
+            pass
+
+    def make(url: str, voice: str, language: str, **options: Any) -> FakeTTS:
+        asked.append((url, voice, language, options))
+        return FakeTTS()
+
+    async def speak(tts: object, text: str) -> tuple[rtc.AudioFrame, float, float]:
+        asked.append(text)
+        return tone((1000, 0.2)), 0.0, 0.0
+
+    monkeypatch.setattr(bench, "make_tts", make)
+    monkeypatch.setattr(bench, "synthesize", speak)
+    url = "http://127.0.0.1:9/v1"
+    argv = ["--tts-url", url, "--model", "m", "--preset", "p", "--voice", "b"]
+    assert command("short", *argv) == 0
+    assert asked[0] == (url, "p", "ru", {"model": "m", "sample_rate": 24000})
+    assert asked[1:] == [p.text for p in bench.load_corpus(bench.CORPUS_SHORT)]
+    files = sorted(path.name for path in (home / "short").iterdir())
+    assert files == [f"s{n:02d}-b.wav" for n in range(1, 31)]
+    frame = stand.read_wav(home / "short" / "s01-b.wav")
+    assert stt_ru.peak(frame) == round(stt_ru.dbfs(-21))
+
+
 def test_extended_noise() -> None:
     old = stt_ru.synthetic_noise()
     sums = {n: hashlib.sha256(bytes(f.data)).hexdigest() for n, f in old.items()}
