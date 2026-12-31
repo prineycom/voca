@@ -424,11 +424,12 @@ uv run --project agent python bench/stt_compare.py report --run 1
 ```
 
 Before run 2 the short replies are spoken by two voices and frozen: voice `a` by
-a copy of the stand's `tts`, voice `b` by `bench/server-qwen3.json` (README 0.2)
+the spare voice Qwen3-TTS (`VOCA_TTS=qwen3`, not the stand's default Tiny Vanya),
+voice `b` by `bench/server-qwen3.json` (README 0.2)
 rendered with another port:
 
 ```sh
-VOCA_TTS_PORT=18085 scripts/up.sh --direct tts
+VOCA_TTS=qwen3 VOCA_TTS_PORT=18085 scripts/up.sh --direct tts
 uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18085/v1 --model tts --preset clone-perf --voice a
 scripts/down.sh tts
 uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18089/v1 --model qwen-1.7b-perf --preset clone --voice b

@@ -1,6 +1,6 @@
 # VOCA
 
-**VOCA v4** is a local voice assistant: a phone or browser talks to it over LiveKit, the TinyASR server recognises, audio.cpp speaks (and runs the spare recogniser Parakeet), llama-server answers, and longer work is delegated to Hermes.
+**VOCA v4** is a local voice assistant: a phone or browser talks to it over LiveKit, the TinyASR server recognises, Tiny Vanya speaks on the CPU, audio.cpp runs the spares (the recogniser Parakeet and the voice Qwen3-TTS), llama-server answers, and longer work is delegated to Hermes.
 
 ## Layout
 
@@ -48,7 +48,7 @@ Check the route with `scripts/check-rtc.sh https://voca.priney.com`. The route h
 
 ### 0.2 Audio stand
 
-Two processes: speech recognition on the CPU at `:8082` (service `audio`) — TinyASR («TinyASR» below) or, as the spare, Parakeet-TDT 0.6B v3 in audiocpp_server — and Qwen3-TTS (speech synthesis) in audiocpp_server on the GPU at `:8085` (service `tts`, VOCA-55). Gates G1 and G2 measured Parakeet and Supertonic 3, the earlier synthesis; the result is [bench/report_g1_g2.md](bench/report_g1_g2.md).
+Two processes: speech recognition on the CPU at `:8082` (service `audio`) — TinyASR («TinyASR» below) or, as the spare, Parakeet-TDT 0.6B v3 in audiocpp_server — and speech synthesis at `:8085` (service `tts`) — Tiny Vanya on the CPU («Tiny Vanya» below) or, as the spare, Qwen3-TTS in audiocpp_server on the GPU («TTS process», VOCA-55). Gates G1 and G2 measured Parakeet and Supertonic 3, the earlier synthesis; the result is [bench/report_g1_g2.md](bench/report_g1_g2.md).
 
 **audio.cpp.** Release 0.9.4 (`git: f7ac446f 2026-11-04`, `backends: cpu`), build `ubuntu-x64-cpu-portable`: `https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-ubuntu-x64-cpu-portable.tar.gz` — sha256 `02756c556d78ccca8040cab6fbc6c7bf57d4f6ed70fe534e8a9e846bab464687`. `scripts/fetch.sh` downloads the archive to `~/Apps/audio.cpp/0.9.4/` and extracts next to it `audiocpp_server` (sha256 `b4c3e9881165ded6fd63b05e8cefcbf7517bb4c364a518e783d51d2f1a29c6dd`), `libggml.so.0`, `libggml-base.so.0` and every `libggml-cpu-*.so` (ggml picks the variant for the CPU at start; the binary finds them through RUNPATH `$ORIGIN`); each file is a `tar:` line in `scripts/SHA256SUMS`. No build from source. `VOCA_AUDIOCPP_BIN` points at `audiocpp_server`.
 
@@ -91,7 +91,27 @@ scripts/down.sh audio
 
 To put the stand on Parakeet, write `VOCA_STT=parakeet` in `.env`; to go back, `VOCA_STT=tinyasr`. After either change run `scripts/down.sh audio`, then `scripts/up.sh audio`; the port stays the same, so the agent needs no change.
 
-**TTS process.** `scripts/server-tts.json` is the second template; `scripts/audiocpp.sh tts` renders it with the same `envsubst` list into `.local/server-tts.json` (the port is a bare number, so the template is valid JSON only after rendering), runs the same checks with `VOCA_AUDIOCPP_CUDA_BIN` and `exec`s it with `LD_LIBRARY_PATH` set to the binary's directory (an earlier value is kept after it). The config: `127.0.0.1:8085` (`VOCA_TTS_PORT`), `backend: cuda`, `threads: 6`, `lazy_load: false`, `max_loaded_models: 1`, `ui: false`, `ui_management: true`, one model:
+**Tiny Vanya.** The default voice of the service `tts` (`VOCA_TTS=tiny-vanya`), the female voice `F1` on the CPU; Qwen3-TTS on the GPU is the spare (`VOCA_TTS=qwen3`), all its files stay in place. Only the chosen one is started and takes memory.
+
+- Source: Hugging Face `region23/tiny-vanya`, revision `4c2bd5ccae1fd397c192d4bcb2d9962a2c6acc20`, version 0.4.14. The code is the wheel of that revision, a dependency of `agent/` with the extra `onnx`; `agent/uv.lock` pins its sha256 and the version of every package it brings, so `uv sync --locked` installs it.
+- Weights: `f1.onnx` (149 805 497 bytes) and `f1.json` (4 555 279 bytes) of the same revision. `scripts/fetch.sh` puts them in `$VOCA_MODELS_DIR/tiny-vanya/4c2bd5c/`. The wheel and the weights go together: the library refuses weights exported with another version.
+- Server: `scripts/tiny-vanya.sh` renders `scripts/server-tiny-vanya.json` into `.local/server-tts.json` and runs `python -m voca.tts.server`, which answers the same routes as audio.cpp on `VOCA_TTS_PORT`. The config: voice `F1`, `threads: 4`, `speed: 1.2` and `pitch_shift: -0.173` (three semitones down). The server reads only `model`, `input` and `response_format` (`pcm` or `wav`) of a request, so the agent's `[agent].tts_voice` does not matter to it. The audio is 24000 Hz mono and comes whole, not streamed.
+- Text: `+` is a stress mark for the library, so the server reads it as «плюс». A sentence the library refuses is tried again without stress marks, then with spaces instead of hyphens («по-русски-то» → «по русски то»); if that does not help, the request fails with 500. A text with nothing to pronounce («…», hieroglyphs) gives 0.2 s of silence. The log holds only the length of the text, the times and the kind of an error, never the text.
+- Known limit: it reads some English words badly, for example «Bluetooth», «e-mail» and «Kubernetes».
+- Licences: the weights are under OpenRAIL, the code of Tiny Vanya under Apache-2.0. Two of its dependencies are under the GPL: phonemizer-fork (GPL-3.0-or-later) and espeakng-loader, which carries eSpeak NG (GPL-3.0). They are installed as packages, nothing of them is copied into this repository, and only the TTS process imports them.
+
+Try it on its own port from a clone whose `tts` is not running:
+
+```sh
+VOCA_TTS=tiny-vanya VOCA_TTS_PORT=18085 scripts/up.sh --direct tts
+curl http://127.0.0.1:18085/v1/models
+VOCA_TTS_URL=http://127.0.0.1:18085/v1 agent/.venv/bin/voca models status tts
+scripts/down.sh tts
+```
+
+To put the stand on Qwen3-TTS, write `VOCA_TTS=qwen3` in `.env`; to go back, `VOCA_TTS=tiny-vanya`. After either change run `scripts/down.sh tts`, then `scripts/up.sh tts`; the port stays the same, so the agent needs no change.
+
+**TTS process.** The spare voice Qwen3-TTS (`VOCA_TTS=qwen3`). `scripts/server-tts.json` is its template; `scripts/audiocpp.sh tts` renders it with the same `envsubst` list into `.local/server-tts.json` (the port is a bare number, so the template is valid JSON only after rendering), runs the same checks with `VOCA_AUDIOCPP_CUDA_BIN` and `exec`s it with `LD_LIBRARY_PATH` set to the binary's directory (an earlier value is kept after it). The config: `127.0.0.1:8085` (`VOCA_TTS_PORT`), `backend: cuda`, `threads: 6`, `lazy_load: false`, `max_loaded_models: 1`, `ui: false`, `ui_management: true`, one model:
 
 - `tts` — `qwen3_tts`, `Qwen3-TTS-12Hz-1.7B-Base-GGUF/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf` (sha256 `92641a8022d521efd79a5db45e952589b3f2b781680f9abfcf26f075d37b86c6`), `mode: streaming` (`openai.TTS` always asks for `stream_format: "sse"`, which the server accepts only from a streaming model), `session_options` `{"qwen3_tts.perf_mode": "cuda_perf"}`;
 - the voice is the preset `clone-perf`, also `default_voice_preset`: a clone of `scripts/voices/qwen3-vd-ru-f2.wav` (sha256 `8fb053e59a3a8576f2fd02d33eb5d7ff625712f3b6a2f07b171cf6bb02f8d512`), `reference_text` from `scripts/voices/qwen3-vd-ru-f2.txt`, `options` `{"seed": 42}`; `voice_ref` is `${VOCA_ROOT}/scripts/voices/…`, and `scripts/audiocpp.sh` stops with «образец голоса … не найден» when the file is missing;
@@ -107,7 +127,7 @@ The sample f2 is a copy of phrase 6 of the VoiceDesign run `qvd-norm` (VOCA-54);
 
 **Qwen3-TTS comparison (VOCA-54).** Qwen3-TTS on the GPU against Supertonic F4. The result and the engineer's decisions are in [bench/report_qwen3_tts.md](bench/report_qwen3_tts.md).
 
-- Models, from the same revision `6f45df32f8fb283e4cfce3d3e1cb7688986fcbe6` in `$VOCA_MODELS_DIR/audio-cpp/` (the stand's TTS process loads 1.7B-Base q8_0_v2, the others are bench only):
+- Models, from the same revision `6f45df32f8fb283e4cfce3d3e1cb7688986fcbe6` in `$VOCA_MODELS_DIR/audio-cpp/` (the spare TTS process loads 1.7B-Base q8_0_v2, the others are bench only):
   - `Qwen3-TTS-12Hz-0.6B-Base-GGUF/qwen3-tts-12hz-0.6b-base-q8_0.gguf` (1 991 217 728 bytes), sha256 `c7d0e6c9485a25ae1f6a4c0796f0023230a0051c44cbd2bd05d73770f2cce637`;
   - `Qwen3-TTS-12Hz-1.7B-Base-GGUF/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf` (2 695 186 240 bytes), sha256 `92641a8022d521efd79a5db45e952589b3f2b781680f9abfcf26f075d37b86c6`;
   - `Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf` (2 817 000 064 bytes), sha256 `b86e03d1d2077bbaed157ab7a7fc646c3e309e69afa52c5e1c86b622b4715057`.
@@ -137,7 +157,7 @@ The sample f2 is a copy of phrase 6 of the VoiceDesign run `qvd-norm` (VOCA-54);
   - `listen` and `blind --tags …` for a person;
   - `bench/tts_pipeline.py --base-url http://127.0.0.1:8085/v1 --model <id> --sample-rate 24000 --voice <preset> --tag <key> chunks`.
 
-**Requirements.** x86_64 Linux and an NVIDIA GPU with a driver for CUDA 12.8 (the TTS process and the Qwen3-TTS comparison). Each process loads its model before `/health` answers; `scripts/up.sh audio` and `scripts/up.sh tts` wait up to 120 s each.
+**Requirements.** x86_64 Linux. TinyASR and Tiny Vanya run on the CPU; only the spare Qwen3-TTS and the Qwen3-TTS comparison need an NVIDIA GPU with a driver for CUDA 12.8. Each process loads its model before `/health` answers; `scripts/up.sh audio` and `scripts/up.sh tts` wait up to 120 s each.
 
 **Steps**, from the repository root:
 
@@ -148,14 +168,14 @@ scripts/fetch.sh --check
 scripts/tinyasr-build.sh
 (cd agent && uv sync --locked)
 scripts/tinyasr.sh --check
-scripts/audiocpp.sh tts --check
+scripts/tiny-vanya.sh --check
 scripts/up.sh audio tts
 curl http://127.0.0.1:8082/health
 curl http://127.0.0.1:8085/health
 scripts/down.sh tts audio
 ```
 
-`scripts/tinyasr-build.sh` needs Rust 1.99.1 («TinyASR»). `scripts/tinyasr.sh --check` checks the recogniser and `scripts/audiocpp.sh tts --check` the synthesis; `scripts/audiocpp.sh --check` checks Parakeet and then the synthesis. `:8082/health` answers `backend: cpu`, `models: 1`; `:8085/health` answers `backend: cuda`, `models: 1`.
+`scripts/tinyasr-build.sh` needs Rust 1.99.1 («TinyASR»). `scripts/tinyasr.sh --check` checks the recogniser and `scripts/tiny-vanya.sh --check` the synthesis; `scripts/audiocpp.sh --check` checks the spares, Parakeet and then Qwen3-TTS, and writes their configs to `.local/`, so do not run it while TinyASR or Tiny Vanya runs. Both `:8082/health` and `:8085/health` answer `backend: cpu`, `models: 1`; with `VOCA_TTS=qwen3` `:8085/health` answers `backend: cuda`.
 
 **Benches** (server up), the gate details are in [bench/README.md](bench/README.md):
 
@@ -175,7 +195,7 @@ uv run --project agent python bench/tts_pipeline.py think
 
 `bench/tts_pipeline.py run` also needs `scripts/up.sh llm` (0.3). A person records the G1 phrases with `bench/stt_ru.py record` and listens with `bench/tts_ru.py listen`, `ab`, `ab2` and `bench/tts_pipeline.py listen`; recordings and synthesis stay in `.local/bench/`. Supertonic is no longer the stand's `tts`; the benches that use it (`tts_ru.py` and `tts_pipeline.py` with their defaults `--model tts`, `--voice F4`, `--sample-rate 44100`, `tts_prepare.py render` with F4 and `audio_parallel.py` with F1, all on `:8082`) take it from `scripts/server.json` of `main` commit `5946937`, the last one with the Supertonic entry: `mode: streaming`, `default_voice_preset` `F4` (chosen in G2; voices are `M1…M5`/`F1…F5`, the plugin default `ash` is rejected), and requests send `language: "ru"`, without which Supertonic reads the text as English. Render it with `git show 5946937:scripts/server.json | envsubst '${VOCA_MODELS_DIR}' >.local/bench/server-supertonic.json` and start `$VOCA_AUDIOCPP_BIN --config .local/bench/server-supertonic.json --no-ui` instead of `scripts/up.sh audio`. `ab-render`, `ab`, `ab2-render`, `ab2` and `voiceprobe` use Supertonic q8_0 and f16 as two models of one server: `jq '.max_loaded_models = 3 | .models += [(.models[1] | .id = "tts-f16" | .path |= sub("q8_0"; "f16"))]' .local/bench/server-supertonic.json > .local/bench/server-ab.json` and start `$VOCA_AUDIOCPP_BIN --config .local/bench/server-ab.json --no-ui` instead. The Supertonic benches that need stress marks also need `scripts/ruaccent-setup.sh` («Text before TTS»).
 
-**Variables** (`.env.example`): `VOCA_AUDIOCPP_BIN`, `VOCA_AUDIOCPP_CUDA_BIN`, `VOCA_STT`, `VOCA_AUDIO_PORT`, `VOCA_TINYASR_LIB`, `VOCA_TTS_PORT`, `VOCA_TTS_URL`, plus `VOCA_APPS_DIR` and `VOCA_MODELS_DIR` from 0.1.
+**Variables** (`.env.example`): `VOCA_AUDIOCPP_BIN`, `VOCA_AUDIOCPP_CUDA_BIN`, `VOCA_STT`, `VOCA_AUDIO_PORT`, `VOCA_TINYASR_LIB`, `VOCA_TTS`, `VOCA_TTS_PORT`, `VOCA_TTS_URL`, plus `VOCA_APPS_DIR` and `VOCA_MODELS_DIR` from 0.1.
 
 ### 0.3 LLM stand
 
@@ -334,7 +354,7 @@ Host, LiteLLM and Traefik details, and how to revoke the key, live in the owner'
 
 ### 1.1 Agent
 
-The `agent` service is the voice agent: a LiveKit worker (`voca agent start`) that joins the room `voca` when a participant enters and talks in Russian — Silero VAD, STT on `:8082` (TinyASR, or Parakeet in audio.cpp as the spare, [0.2](#02-audio-stand)), the LLM on llama-server with the `ask_agent` tool (talks to Hermes, [1.3](#13-delegation)), the task and model tools and the own tools (`get_time`, `memory_read`, `memory_write`, `skill_read`, `get_weather`, `web_search`, `mypi_*`, «Own tools» below), text preparation (numbers as words; no stress marks and no first fragment, livekit's sentence tokenizer splits the reply) and Qwen3-TTS with the voice preset `clone-perf` on the audio.cpp TTS process `:8085`. It needs the whole stand: LiveKit, both audio processes (`audio` and `tts`, [0.2](#02-audio-stand)), llama-server ([0.3](#03-llm-stand)) and the page ([0.1](#01-repository-and-launch)).
+The `agent` service is the voice agent: a LiveKit worker (`voca agent start`) that joins the room `voca` when a participant enters and talks in Russian — Silero VAD, STT on `:8082` (TinyASR, or Parakeet in audio.cpp as the spare, [0.2](#02-audio-stand)), the LLM on llama-server with the `ask_agent` tool (talks to Hermes, [1.3](#13-delegation)), the task and model tools and the own tools (`get_time`, `memory_read`, `memory_write`, `skill_read`, `get_weather`, `web_search`, `mypi_*`, «Own tools» below), text preparation (numbers as words; no stress marks and no first fragment, livekit's sentence tokenizer splits the reply) and TTS on `:8085` (Tiny Vanya, or Qwen3-TTS in audio.cpp as the spare, [0.2](#02-audio-stand)). It needs the whole stand: LiveKit, both audio processes (`audio` and `tts`, [0.2](#02-audio-stand)), llama-server ([0.3](#03-llm-stand)) and the page ([0.1](#01-repository-and-launch)).
 
 **Steps**, from the repository root:
 
@@ -521,7 +541,7 @@ The pairs are kept in the session snapshot and survive a restart; they are not a
 
 ### 1.4 Model memory
 
-**What it is.** The agent's four models can leave memory and come back without taking the stand down: `llm` (the main llama-server), `decision` (the decision llama-server), `asr` and `tts` (two server processes; `asr` is the TinyASR server or, with `VOCA_STT=parakeet`, audio.cpp; the routes are the same). `llm` and `decision` are processes: unloading stops the service with `scripts/down.sh <service>` and frees all of its VRAM and RSS; loading starts it with `scripts/up.sh <service>` (up to 120 s until `/health`). `asr` and `tts` stay inside their running server, `asr` in the process `audio` (template `scripts/server-tinyasr.json`, with `VOCA_STT=parakeet` `scripts/server.json`; rendered into `.local/server.json`) and `tts` in the process `tts` (`scripts/server-tts.json`, `.local/server-tts.json`): unloading is `POST /v1/tasks/unload_models` with `{"model_ids": [...]}`, loading is `POST /v1/models/load` with the model's `id`, `path`, `family`, `task` and `mode`, plus `session_options` when the entry has them (`tts` keeps `cuda_perf` this way), from the rendered config; both servers accept an explicit load only with `"ui_management": true` in the matching template ([AGENTS.md](AGENTS.md#stand)), otherwise it answers 403. A load of `asr` needs the `audio` service running (`scripts/up.sh audio`), a load of `tts` the `tts` service (`scripts/up.sh tts`). The VAD (Silero) lives in the agent's process and is not unloaded. CLI, API, the page and the voice tools all call one controller, `ModelControl` (`agent/src/voca/models/control.py`), which reads the state live every time: the pid files `.local/run/<service>.pid`, `/health` of llama-server, `GET /v1/models` of the `audio` and `tts` servers, `nvidia-smi` and `/proc/<pid>/status`. With the units installed ([1.5](#15-autostart)) `scripts/down.sh`/`up.sh <service>` go through `systemctl --user stop|start voca-<service>`, and `scripts/run.sh` writes the pid file.
+**What it is.** The agent's four models can leave memory and come back without taking the stand down: `llm` (the main llama-server), `decision` (the decision llama-server), `asr` and `tts` (two server processes; `asr` is the TinyASR server or, with `VOCA_STT=parakeet`, audio.cpp; `tts` is the Tiny Vanya server or, with `VOCA_TTS=qwen3`, audio.cpp; the routes are the same). `llm` and `decision` are processes: unloading stops the service with `scripts/down.sh <service>` and frees all of its VRAM and RSS; loading starts it with `scripts/up.sh <service>` (up to 120 s until `/health`). `asr` and `tts` stay inside their running server, `asr` in the process `audio` (template `scripts/server-tinyasr.json`, with `VOCA_STT=parakeet` `scripts/server.json`; rendered into `.local/server.json`) and `tts` in the process `tts` (template `scripts/server-tiny-vanya.json`, with `VOCA_TTS=qwen3` `scripts/server-tts.json`; rendered into `.local/server-tts.json`): unloading is `POST /v1/tasks/unload_models` with `{"model_ids": [...]}`, loading is `POST /v1/models/load` with the model's `id`, `path`, `family`, `task` and `mode`, plus `session_options` when the entry has them (Qwen3-TTS keeps `cuda_perf` this way), from the rendered config; every server accepts an explicit load only with `"ui_management": true` in the matching template ([AGENTS.md](AGENTS.md#stand)), otherwise it answers 403. A load of `asr` needs the `audio` service running (`scripts/up.sh audio`), a load of `tts` the `tts` service (`scripts/up.sh tts`). The VAD (Silero) lives in the agent's process and is not unloaded. CLI, API, the page and the voice tools all call one controller, `ModelControl` (`agent/src/voca/models/control.py`), which reads the state live every time: the pid files `.local/run/<service>.pid`, `/health` of llama-server, `GET /v1/models` of the `audio` and `tts` servers, `nvidia-smi` and `/proc/<pid>/status`. With the units installed ([1.5](#15-autostart)) `scripts/down.sh`/`up.sh <service>` go through `systemctl --user stop|start voca-<service>`, and `scripts/run.sh` writes the pid file.
 
 **CLI.** `voca models [status|unload|load] [name…|all]` calls the controller directly and works without `voca web`:
 
@@ -569,13 +589,13 @@ curl -s -X POST https://voca.priney.com/api/models/load
 
 **Security.** There is no authorisation, as with `/api/token`: the API is reachable only inside the tailnet, through Traefik ([0.1](#01-repository-and-launch)).
 
-**Memory figures.** `vram_mib` and `ram_mib` are the memory of the model's process by pid (`nvidia-smi --query-compute-apps`, `VmRSS` of `/proc/<pid>/status`), in MiB. `asr` and `tts` each have their own server process (`asr` the TinyASR server by default, `tts` audio.cpp), so each shows its own pid and figures. In the example above only the `tts` `vram_mib` is measured (1864 MiB after load, [bench/report_qwen3_tts.md](bench/report_qwen3_tts.md), section 9); the other numbers are illustrative.
+**Memory figures.** `vram_mib` and `ram_mib` are the memory of the model's process by pid (`nvidia-smi --query-compute-apps`, `VmRSS` of `/proc/<pid>/status`), in MiB. `asr` and `tts` each have their own server process (`asr` the TinyASR server and `tts` the Tiny Vanya server by default), so each shows its own pid and figures. Tiny Vanya runs on the CPU and has no `vram_mib` (`null`); it takes about 450–510 MiB of RAM loaded and 190–210 MiB unloaded. The example above shows `tts` with `VOCA_TTS=qwen3`; only its `vram_mib` is measured (1864 MiB after load, [bench/report_qwen3_tts.md](bench/report_qwen3_tts.md), section 9); the other numbers are illustrative.
 
 **Page.** The row «Модели» in «Ещё» shows «загружены N из M · X ГБ» (or «выгружены все M») and one button: «Выгрузить» when a model is loaded, otherwise «Загрузить». A press on the row opens the list of models (`загружена` with VRAM and RAM, or `выгружена`) with «Выгрузить» or «Загрузить» for each. It polls `GET /api/models` every 5 s and after every action; while a POST runs the row shows «выгружается…» or «загружается…» and the buttons are off. It needs only `voca web`, not the room.
 
 **Voice.** The main model has two tools: `unload_models(model?)` — the agent says «Выгружаю модели.», waits until it has played, unloads and writes a `models` row; nothing more is said — and `load_models(model?)`, which returns the new state for the model to speak about. Without `model` both take all four. While `llm` is unloaded the agent does not call the main model: a reply with one of `[models].load_words` (загрузи, загрузить, загрузись, проснись; [AGENTS.md](AGENTS.md#agent-config)) loads every model («Загружаю модели, это до двух минут.», then «Модели загружены.»), any other reply gets «Модели выгружены. Скажите «загрузи», чтобы я снова отвечал.» and nothing else.
 
-**Limitation.** `asr` and `tts` load by themselves on the next request to them, `asr` in the TinyASR server too (≈1.4 s for `asr` on Parakeet; ≈0.7 s for `tts` was measured on Supertonic, the Qwen3-TTS figure comes from the VOCA-55 stand check), so after «выгрузи модели» by voice only `llm` and `decision` stay unloaded: the next speech brings `asr` and `tts` back.
+**Limitation.** `asr` and `tts` load by themselves on the next request to them, in the TinyASR and Tiny Vanya servers too (≈1.0 s for `tts` on Tiny Vanya, VOCA-109; ≈1.4 s for `asr` on Parakeet; the Qwen3-TTS figure comes from the VOCA-55 stand check), so after «выгрузи модели» by voice only `llm` and `decision` stay unloaded: the next speech brings `asr` and `tts` back.
 
 **Later.** Unloading on idle — llama-server's `--sleep-idle-seconds` and audio.cpp's `--idle-unload-ms` — is not turned on here.
 
@@ -628,6 +648,18 @@ scripts/update.sh
 ```
 
 The build needs Rust 1.99.1 ([0.2](#02-audio-stand) «TinyASR»). If `.env` of the stand changes `VOCA_APPS_DIR` or `VOCA_MODELS_DIR`, copy it into the separate checkout first. If `audio` does not start after the update, build the library (`scripts/tinyasr-build.sh`) or write `VOCA_STT=parakeet` in `.env`, then run `scripts/down.sh audio && scripts/up.sh audio`.
+
+**First update to Tiny Vanya.** An update from a `main` without Tiny Vanya needs its weights before it starts: `scripts/update.sh` runs `scripts/fetch.sh --check` with the new `scripts/SHA256SUMS`, and a missing file rolls the update back. Download them from a separate checkout of the new version, in the stand's clone:
+
+```sh
+git fetch origin main
+git worktree add --detach ../voca-tiny-vanya origin/main
+(cd ../voca-tiny-vanya && scripts/fetch.sh && scripts/fetch.sh --check)
+git worktree remove ../voca-tiny-vanya
+scripts/update.sh
+```
+
+As above, copy `.env` into the separate checkout first if it changes `VOCA_APPS_DIR` or `VOCA_MODELS_DIR`. After the update the stand speaks with Tiny Vanya unless `.env` says `VOCA_TTS=qwen3`.
 
 The script does not read `~/.voca`. Compare it with the samples and carry over the differences yourself:
 
