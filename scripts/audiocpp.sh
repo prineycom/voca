@@ -26,7 +26,7 @@ prepare() {
   bin="${!bin_var}"
 
   mkdir -p "$VOCA_ROOT/.local"
-  envsubst '${VOCA_MODELS_DIR} ${VOCA_ROOT} ${VOCA_TTS_PORT}' <"$VOCA_ROOT/$template" >"$config"
+  envsubst '${VOCA_MODELS_DIR} ${VOCA_ROOT} ${VOCA_AUDIO_PORT} ${VOCA_TTS_PORT}' <"$VOCA_ROOT/$template" >"$config"
 
   [ -x "$bin" ] || fail "$bin_var=$bin не найден: scripts/fetch.sh"
   while read -r model; do

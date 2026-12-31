@@ -1,0 +1,32 @@
+{
+  "host": "127.0.0.1",
+  "port": 18089,
+  "backend": "cpu",
+  "threads": 6,
+  "lazy_load": true,
+  "max_loaded_models": 1,
+  "ui": false,
+  "models": [
+    {
+      "id": "gigaam-e2e-rnnt",
+      "family": "gigaam_asr",
+      "path": "${VOCA_MODELS_DIR}/audio-cpp/GigaAM-ASR-GGUF/gigaam-v3-e2e-rnnt-f16.gguf",
+      "task": "asr",
+      "mode": "offline"
+    },
+    {
+      "id": "gigaam-e2e-ctc",
+      "family": "gigaam_asr",
+      "path": "${VOCA_MODELS_DIR}/audio-cpp/GigaAM-ASR-GGUF/gigaam-v3-e2e-ctc-f16.gguf",
+      "task": "asr",
+      "mode": "offline"
+    },
+    {
+      "id": "qwen3-asr",
+      "family": "qwen3_asr",
+      "path": "${VOCA_MODELS_DIR}/audio-cpp/Qwen3-ASR-0.6B-GGUF/qwen3-asr-0.6b-q8_0.gguf",
+      "task": "asr",
+      "mode": "offline"
+    }
+  ]
+}

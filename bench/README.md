@@ -255,7 +255,48 @@ Scripts:
   saved, through the chosen model; the table
   `.local/bench/stt/utterances/<model>/utterances.tsv` with `item`, `saved` —
   the STT segments' text, `new` and `seconds`; no `/health` check; rows without
-  a file are skipped).
+  a file are skipped), `noise` (VOCA-108: five synthetic sounds of 3 s without
+  speech; counts non-empty answers). `--model` before the command picks the
+  model id for every command; the tables of a model other than `asr` go to
+  `.local/bench/stt/<model>/`. The service `audio` answers with TinyASR by
+  default; `report_g1_g2.md` measured Parakeet, so to compare with it start the
+  service with `VOCA_STT=parakeet`.
+- `stt_compare.py` (VOCA-108) — TinyASR against Parakeet on the same recordings
+  by thresholds written before the runs: 13 rows for run 1, 16 from run 2 on
+  (`bench/report_tinyasr.md`):
+  - `terms --tts-url URL` — speaks the 20 phrases with English terms of
+    `corpus/stt_ru_terms.tsv` with a Qwen3-TTS server;
+  - `consensus --base-url URL` — runs three other recognisers over
+    `~/.voca/recordings` and `.local/bench/stt/live/` and writes
+    `reference/draft.tsv` with the rows all three agree on; a person fills the
+    rest, `*` for what cannot be established;
+  - `freeze` — checks the draft and writes `reference.tsv` with its sha256;
+    refused after the first run;
+  - `short --tts-url URL --model M --preset P --voice a|b` — speaks the 30 short
+    replies of `corpus/stt_ru_short.tsv` with one voice into `short/`, every
+    file at the same loudness; it overwrites the files, so never call it after
+    `freeze-sets`;
+  - `freeze-sets` — writes `reference/sets.json`: one sha256 over the 60 short
+    files and the 20 sounds of `extended_noise()`; refused when it exists or
+    after run 2;
+  - `run --run N --label parakeet|tinyasr|tinyasr-nobias --base-url URL
+    --pid-file FILE` — one model over every recording; needs a frozen reference
+    and a clean git tree, and never overwrites a run; from run 2 on it also
+    needs `sets.json` and adds the short replies and the 20 sounds;
+  - `report --run N` — the table without transcripts; exit code 0 passed,
+    3 not passed, 1 missing or unequal data; from run 2 on it also compares the
+    old files with run 1.
+
+  Texts and tables stay in `.local/bench/stt/`.
+- `stt_live.py --web-url URL --events FILE [--timeout 30] [--heard-only] WAV…`
+  (VOCA-108) — joins the room of a running stand as the device `bench108` and
+  plays the recordings into the microphone track in real time, with silence
+  between them. After each one it waits in `events.jsonl` for the recognised
+  text and the agent's turn, and prints the text, the length of the answer,
+  `stt_ms` and `e2e_latency_ms`; the text goes to the terminal, so keep the
+  output in `.local/`. Exit code 1: no text, no answer or an STT error.
+  `--heard-only` needs only the text. Run it against a separate stand with its
+  own ports, never the one in use.
 - `tts_ru.py` (VOCA-5) — G2 and «TTS pcm/sample rate»: `check`, `render` (30
   phrases × the variants `default` and `ru`), `listen [--from NN]` (for a
   person: plays both variants and records the answers), `soak --variant
@@ -271,13 +312,16 @@ Scripts:
     «Benches» recipe, not the stand;
   - `--tag` (output subdirectory of `.local/bench/tts/`; empty keeps the G2 paths);
   - `--variants` (a subset of `default,ru`) and `--corpus orig|norm|stress`;
-  - `--asr-url` (Parakeet, default :8082).
+  - `--asr-url` (the recogniser of the round-trip, default :8082: TinyASR on the
+    stand; the older reports used Parakeet, so to compare with them run the
+    service `audio` with `VOCA_STT=parakeet`).
 
   Commands for the Qwen3-TTS comparison (`bench/report_qwen3_tts.md`; the bench
   server `bench/server-qwen3.json` and the stand's `tts` do not share `:8085`,
   so `scripts/down.sh agent tts` comes first):
   - `render --accent` (ruaccent before synthesis);
-  - `asr` (Parakeet round-trip of the rendered WAV into `asr.tsv`);
+  - `asr` (round-trip of the rendered WAV through `--asr-url` into `asr.tsv`; the
+    report used Parakeet, `VOCA_STT=parakeet`);
   - `blind --tags T1,T2,… [--numbers 1,2,4] [--name blind]` (for a person: blind listening of rendered tags);
   - `replies [--groups 1-3,4-6,7-9]` (several phrases as separate requests, glued into one reply WAV).
 - `tts_pipeline.py` (VOCA-5) — the text path before TTS: `accent [--omograph
@@ -360,11 +404,56 @@ The STT-only audio scripts need `scripts/up.sh audio`; the ones that synthesise
 with Supertonic (`tts_ru.py`, `tts_pipeline.py`, `tts_prepare.py render`,
 `audio_parallel.py`) need the Supertonic server of the README 0.2 «Benches»
 recipe on `:8082` instead (it holds `asr` too); their corpora are
-`bench/corpus/stt_ru.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
+`bench/corpus/stt_ru.tsv`, `stt_ru_terms.tsv`, `stt_ru_short.tsv`, `bench/corpus/tts_ru.txt`, `tts_ru_norm.txt`,
 `tts_ru_stress.tsv`, `tts_pipeline.json` and `tts_prepare.json`; their recordings, synthesis and
 tables go to `.local/bench/{stt,tts,parallel,pipeline,prepare}/`.
 The G6 corpus `bench/corpus/g6_turns.txt` is read aloud by a person; the
 runs of `report.py` go to `.local/g6/`.
+
+`stt_compare.py run` needs one recogniser at a time on its own port, started
+from a clone whose `audio` is not running:
+
+```sh
+VOCA_STT=parakeet VOCA_AUDIO_PORT=18087 scripts/up.sh --direct audio
+uv run --project agent python bench/stt_compare.py run --run 1 --label parakeet --base-url http://127.0.0.1:18087/v1 --pid-file .local/run/audio.pid
+scripts/down.sh audio
+VOCA_STT=tinyasr VOCA_AUDIO_PORT=18088 scripts/up.sh --direct audio
+uv run --project agent python bench/stt_compare.py run --run 1 --label tinyasr --base-url http://127.0.0.1:18088/v1 --pid-file .local/run/audio.pid
+scripts/down.sh audio
+uv run --project agent python bench/stt_compare.py report --run 1
+```
+
+Before run 2 the short replies are spoken by two voices and frozen: voice `a` by
+a copy of the stand's `tts`, voice `b` by `bench/server-qwen3.json` (README 0.2)
+rendered with another port:
+
+```sh
+VOCA_TTS_PORT=18085 scripts/up.sh --direct tts
+uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18085/v1 --model tts --preset clone-perf --voice a
+scripts/down.sh tts
+uv run --project agent python bench/stt_compare.py short --tts-url http://127.0.0.1:18089/v1 --model qwen-1.7b-perf --preset clone --voice b
+uv run --project agent python bench/stt_compare.py freeze-sets
+```
+
+`consensus` asks the bench server `bench/server-stt-ref.json` (audio.cpp, CPU,
+port 18089, one model in memory at a time):
+
+```sh
+mkdir -p .local/bench
+bash -c '. scripts/env.sh; envsubst "\${VOCA_MODELS_DIR}" <bench/server-stt-ref.json >.local/bench/server-stt-ref.json; exec "$VOCA_AUDIOCPP_BIN" --config .local/bench/server-stt-ref.json --no-ui'
+```
+
+Its three models are for the bench only, so they are not in
+`scripts/SHA256SUMS` and `scripts/fetch.sh` does not download them. Put them in
+`$VOCA_MODELS_DIR/audio-cpp/` by hand, from Hugging Face
+`audio-cpp/audio.cpp-gguf`, revision `6f45df32f8fb283e4cfce3d3e1cb7688986fcbe6`
+(`https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/<revision>/<file>`):
+
+| File | sha256 |
+| --- | --- |
+| `GigaAM-ASR-GGUF/gigaam-v3-e2e-rnnt-f16.gguf` | `e226e58e8815918fe074bcaf0499b26d5f9028b1291ded192cfad0ef2eb6689a` |
+| `GigaAM-ASR-GGUF/gigaam-v3-e2e-ctc-f16.gguf` | `3e7d33020a5c09bf30d6fb58570cd72e82b93ee2a66cbe10c838d9559d3206a6` |
+| `Qwen3-ASR-0.6B-GGUF/qwen3-asr-0.6b-q8_0.gguf` | `5c53bbb9a6b2ade85c16c290c560658ca18b78a23c323378528f1f945683fcbe` |
 
 Reports, one per measurement task:
 
@@ -378,6 +467,7 @@ Reports, one per measurement task:
 - `report_g6.md` (VOCA-16)
 - `report_delegation_tools.md` (VOCA-36)
 - `report_decision.md` (VOCA-36)
+- `report_tinyasr.md` (VOCA-108)
 
 Corpora are plain text or JSON in `bench/corpus/`. Voice recordings stay out of the
 repository, in `.local/bench/`; each report names the recordings it used with

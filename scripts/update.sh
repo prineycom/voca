@@ -65,6 +65,9 @@ main() {
     grep -v '^OK ' <<<"$out" >&2 || true
     rollback
   fi
+  if [ "$(env -u VOCA_STT bash -c '. scripts/env.sh; echo "$VOCA_STT"')" = tinyasr ]; then
+    scripts/tinyasr-build.sh --check || rollback
+  fi
   if ! git diff --quiet "$old" HEAD -- scripts/systemd/ scripts/systemd.sh; then
     units_changed=1
     scripts/systemd.sh install || rollback
