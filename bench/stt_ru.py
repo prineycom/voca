@@ -52,6 +52,7 @@ DIGIT_ENDING = re.compile(
     r"|-?(?:[оы]?й|[ое]?го|[ое]?му|[оы]е|ая|ую|[оеы]м|[иы]х))(?![\w])",
     re.IGNORECASE,
 )
+HALF = re.compile(r"\b(\d+) с половиной\b")
 
 
 @dataclass
@@ -112,13 +113,14 @@ def number_words() -> dict[str, str]:
         "четверых": "4",
         "тысячи": "1000",
         "тысяч": "1000",
-        "полтора": "1 с половиной",
+        "полтора": "1,5",
     }
 
 
 def fold_numbers(text: str) -> str:
     words = normalize(normalize_numbers(DIGIT_ENDING.sub("", text))).split()
-    return " ".join(number_words().get(word, word) for word in words)
+    folded = " ".join(number_words().get(word, word) for word in words)
+    return HALF.sub(r"\1,5", folded)
 
 
 def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
