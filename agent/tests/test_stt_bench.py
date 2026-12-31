@@ -180,7 +180,9 @@ def test_fold_numbers_keeps_differences() -> None:
     assert bench.fold_numbers("5 км, 5м") == "5 км 5м"
 
 
-@pytest.mark.parametrize("text", ["полтора", "один с половиной", "1,5"])
+@pytest.mark.parametrize(
+    "text", ["полтора", "полторы", "полутора", "один с половиной", "1,5"]
+)
 def test_fold_numbers_half_is_one_word(text: str) -> None:
     assert bench.fold_numbers(f"на {text} процента") == "на 1,5 процента"
     assert bench.fold_numbers("21,5 градуса") == "20 1,5 градуса"
