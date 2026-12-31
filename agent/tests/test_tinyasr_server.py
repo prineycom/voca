@@ -1,0 +1,308 @@
+import asyncio
+import io
+import json
+import os
+import threading
+import wave
+from array import array
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from aiohttp import FormData
+from aiohttp.test_utils import TestClient, TestServer
+
+from voca.models.control import ModelControl
+from voca.models.model import AudioServer
+from voca.stt.server import create_app
+from voca.stt.tinyasr import TinyASRError, join_words
+
+CONFIG: dict[str, Any] = {
+    "host": "127.0.0.1",
+    "port": 0,
+    "threads": 6,
+    "ui_management": True,
+    "library": "/a/libtinyasr.so",
+    "vad_path": "/m/silero_vad.onnx.gz",
+    "models": [
+        {
+            "id": "asr",
+            "family": "tinyasr",
+            "path": "/m/en-ru-uk.tzf.gz",
+            "task": "asr",
+            "mode": "offline",
+            "session_options": {"language": "ru"},
+        }
+    ],
+}
+
+
+class FakeRecognizer:
+    def __init__(self) -> None:
+        self.heard: list[array[float]] = []
+        self.closed = False
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.release.set()
+
+    def transcribe(self, pcm: array[float]) -> str:
+        self.heard.append(pcm)
+        self.started.set()
+        self.release.wait(10)
+        return "Проверка связи."
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class Factory:
+    def __init__(self) -> None:
+        self.made: list[FakeRecognizer] = []
+
+    def __call__(self, config: Mapping[str, Any]) -> FakeRecognizer:
+        recognizer = FakeRecognizer()
+        self.made.append(recognizer)
+        return recognizer
+
+
+@asynccontextmanager
+async def serve(
+    factory: Callable[[Mapping[str, Any]], FakeRecognizer],
+    config: dict[str, Any] = CONFIG,
+) -> AsyncIterator[TestClient[Any, Any]]:
+    async with TestClient(TestServer(create_app(config, factory))) as client:
+        yield client
+
+
+def wav_bytes(seconds: float, rate: int = 16000, width: int = 2, ch: int = 1) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setnchannels(ch)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(b"\x00\x10"[-width:] * (int(rate * seconds) * ch))
+    return out.getvalue()
+
+
+def form(audio: bytes, model: str = "asr") -> FormData:
+    data = FormData()
+    data.add_field("file", audio, filename="file.wav", content_type="audio/wav")
+    data.add_field("model", model)
+    data.add_field("language", "ru")
+    data.add_field("response_format", "json")
+    return data
+
+
+async def transcribe(client: TestClient[Any, Any], audio: bytes) -> tuple[int, Any]:
+    response = await client.post("/v1/audio/transcriptions", data=form(audio))
+    return response.status, await response.json()
+
+
+async def loaded(client: TestClient[Any, Any]) -> bool:
+    body = await (await client.get("/v1/models")).json()
+    value = body["data"][0]["loaded"]
+    assert isinstance(value, bool)
+    return value
+
+
+def test_join_words() -> None:
+    words = [
+        {"text": "Привет,", "start": 0.1, "end": 0.4},
+        {"text": "мир", "start": 0.5, "end": 0.8},
+        {"text": "!", "start": 0.8, "end": 0.8, "join": True},
+    ]
+    assert join_words(words) == "Привет, мир!"
+    assert join_words([]) == ""
+
+
+def test_health_and_models() -> None:
+    async def run() -> None:
+        async with serve(Factory()) as client:
+            health = await client.get("/health")
+            assert health.status == 200
+            body = await health.json()
+            assert (body["status"], body["backend"], body["models"]) == ("ok", "cpu", 1)
+            models = await (await client.get("/v1/models")).json()
+            assert models["object"] == "list"
+            (entry,) = models["data"]
+            assert entry["id"] == "asr"
+            assert entry["family"] == "tinyasr"
+            assert entry["task"] == "asr"
+            assert entry["mode"] == "offline"
+            assert entry["loaded"] is True
+            assert entry["path"] == "/m/en-ru-uk.tzf.gz"
+
+    asyncio.run(run())
+
+
+def test_transcription_resamples_24k() -> None:
+    async def run() -> None:
+        factory = Factory()
+        async with serve(factory) as client:
+            for rate in (24000, 16000):
+                assert await transcribe(client, wav_bytes(1.0, rate)) == (
+                    200,
+                    {"text": "Проверка связи."},
+                )
+        resampled, direct = factory.made[0].heard
+        assert abs(len(resampled) - 16000) <= 16
+        assert resampled[8000] == pytest.approx(4096 / 32768, abs=0.001)
+        assert len(direct) == 16000
+        assert direct[0] == 4096 / 32768
+
+    asyncio.run(run())
+
+
+def test_body_over_1_mib() -> None:
+    async def run() -> None:
+        factory = Factory()
+        audio = wav_bytes(60.0)
+        assert len(audio) > 1024 * 1024
+        async with serve(factory) as client:
+            status, _ = await transcribe(client, audio)
+        assert status == 200
+        assert len(factory.made[0].heard[0]) == 60 * 16000
+
+    asyncio.run(run())
+
+
+def test_unknown_model_404() -> None:
+    async def run() -> None:
+        factory = Factory()
+        async with serve(factory) as client:
+            load = await client.post("/v1/models/load", json={"id": "tts"})
+            assert load.status == 404
+            speech = await client.post(
+                "/v1/audio/transcriptions", data=form(wav_bytes(0.1), "tts")
+            )
+            assert speech.status == 404
+        assert factory.made[0].heard == []
+
+    asyncio.run(run())
+
+
+def test_bad_requests_400() -> None:
+    async def run() -> None:
+        async with serve(Factory()) as client:
+            for path in ("/v1/models/load", "/v1/tasks/unload_models"):
+                assert (await client.post(path, data=b"{")).status == 400
+                assert (await client.post(path, json=[])).status == 400
+            no_file = FormData()
+            no_file.add_field("model", "asr")
+            response = await client.post("/v1/audio/transcriptions", data=no_file)
+            assert response.status == 400
+
+    asyncio.run(run())
+
+
+def test_not_pcm16_400() -> None:
+    async def run() -> None:
+        factory = Factory()
+        async with serve(factory) as client:
+            for audio in (
+                wav_bytes(0.1, width=1),
+                wav_bytes(0.1, ch=2),
+                b"not a wav file",
+                b"",
+            ):
+                status, body = await transcribe(client, audio)
+                assert status == 400
+                assert body["error"]["message"]
+        assert factory.made[0].heard == []
+
+    asyncio.run(run())
+
+
+def test_health_while_busy() -> None:
+    async def run() -> None:
+        factory = Factory()
+        async with serve(factory) as client:
+            recognizer = factory.made[0]
+            recognizer.release.clear()
+            busy = asyncio.create_task(transcribe(client, wav_bytes(0.1)))
+            try:
+                assert await asyncio.to_thread(recognizer.started.wait, 5)
+                health = await asyncio.wait_for(client.get("/health"), 2)
+                assert health.status == 200
+                assert await asyncio.wait_for(loaded(client), 2)
+                assert not busy.done()
+            finally:
+                recognizer.release.set()
+            assert (await busy)[0] == 200
+
+    asyncio.run(run())
+
+
+def test_reload_on_request() -> None:
+    async def run() -> None:
+        factory = Factory()
+        async with serve(factory) as client:
+            unload = await client.post(
+                "/v1/tasks/unload_models", json={"model_ids": ["asr", "tts"]}
+            )
+            assert unload.status == 200
+            assert await unload.json() == {"unloaded": ["asr"], "not_found": ["tts"]}
+            assert factory.made[0].closed
+            assert not await loaded(client)
+            assert (await transcribe(client, wav_bytes(0.1)))[0] == 200
+            assert await loaded(client)
+            assert len(factory.made) == 2
+            assert len(factory.made[1].heard) == 1
+        assert factory.made[1].closed
+
+    asyncio.run(run())
+
+
+def test_management_off_403() -> None:
+    async def run() -> None:
+        async with serve(Factory(), {**CONFIG, "ui_management": False}) as client:
+            response = await client.post("/v1/models/load", json={"id": "asr"})
+            assert response.status == 403
+
+    asyncio.run(run())
+
+
+def test_load_failure_stops_start() -> None:
+    def broken(config: Mapping[str, Any]) -> FakeRecognizer:
+        raise TinyASRError("нет модели")
+
+    async def run() -> None:
+        async with serve(broken):
+            pass
+
+    with pytest.raises(TinyASRError, match="нет модели"):
+        asyncio.run(run())
+
+
+def test_model_control_contract(tmp_path: Path) -> None:
+    async def no_gpu(argv: object) -> tuple[int, str]:
+        return 127, ""
+
+    async def run() -> None:
+        config = tmp_path / ".local" / "server.json"
+        (tmp_path / ".local" / "run").mkdir(parents=True)
+        config.write_text(json.dumps(CONFIG))
+        (tmp_path / ".local" / "run" / "audio.pid").write_text(str(os.getpid()))
+        factory = Factory()
+        async with serve(factory) as client:
+            control = ModelControl(
+                root=tmp_path,
+                llm_url="http://127.0.0.1:9",
+                decision_url="http://127.0.0.1:9",
+                audio={
+                    "asr": AudioServer(str(client.make_url("/v1")), "audio", config)
+                },
+                run=no_gpu,
+            )
+            (state,) = await control.status(["asr"])
+            assert state.loaded
+            assert state.pid == os.getpid()
+            (state,) = await control.unload(["asr"])
+            assert not state.loaded
+            (state,) = await control.load(["asr"])
+            assert state.loaded
+        assert len(factory.made) == 2
+
+    asyncio.run(run())
