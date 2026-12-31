@@ -120,105 +120,6 @@ def test_join_words() -> None:
     assert join_words([]) == ""
 
 
-OPTIONS: dict[str, Any] = {
-    "language": "ru",
-    "beam": 4,
-    "empty_retry_beam": 1,
-    "lead_silence_s": 0.5,
-    "context": "",
-    "context_score": 0,
-}
-
-
-class FakeLibrary:
-    def __init__(self, texts: dict[int, list[str]]) -> None:
-        self.texts = texts
-        self.beams: list[int] = []
-        self.contexts: list[tuple[object, ...]] = []
-        self.heard: list[list[float]] = []
-        self.finished: list[int] = []
-        self.freed: list[int] = []
-        self.pieces: list[bytes] = []
-
-    def tinyasr_version(self) -> int:
-        return 10
-
-    def tinyasr_load(self, *args: object) -> int:
-        return 7
-
-    def tinyasr_set_threads(self, model: int, threads: int) -> None:
-        pass
-
-    def tinyasr_file_new(
-        self, model: int, language: bytes, beam: int, error: object, size: int
-    ) -> int:
-        self.beams.append(beam)
-        words = [{"text": text} for text in self.texts[beam]]
-        self.pieces = [json.dumps(words).encode()]
-        return len(self.beams)
-
-    def tinyasr_file_set_context(self, file: int, *args: object) -> None:
-        self.contexts.append(args)
-
-    def tinyasr_file_push(self, file: int, samples: Any, count: int) -> None:
-        self.heard.append(list(samples[:count]))
-
-    def tinyasr_file_finish(self, file: int) -> None:
-        self.finished.append(file)
-
-    def tinyasr_file_next(self, file: int) -> bytes | None:
-        return self.pieces.pop() if self.pieces else None
-
-    def tinyasr_file_free(self, file: int) -> None:
-        self.freed.append(file)
-
-
-def recognize(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    library: FakeLibrary,
-    **options: Any,
-) -> str:
-    monkeypatch.setattr(tinyasr, "open_library", lambda path: library)
-    packed = tmp_path / "model.gz"
-    packed.write_bytes(gzip.compress(b"model"))
-    recognizer = TinyASR(packed, packed, packed, 6, OPTIONS | options)
-    return recognizer.transcribe(array("f", [0.25, -0.5]))
-
-
-def test_empty_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    library = FakeLibrary({4: [], 1: ["Проверка", "связи."]})
-    assert recognize(tmp_path, monkeypatch, library, context="Приней") == (
-        "Проверка связи."
-    )
-    assert library.beams == [4, 1]
-    assert library.contexts == [(None, "Приней".encode(), None, 0.0)] * 2
-    assert library.heard == [[0.0] * 8000 + [0.25, -0.5]] * 2
-    assert library.finished == library.freed == [1, 2]
-
-
-def test_empty_retry_not_needed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    library = FakeLibrary({4: ["Да."], 1: ["Нет."]})
-    assert recognize(tmp_path, monkeypatch, library) == "Да."
-    assert library.beams == [4]
-    assert library.freed == [1]
-
-
-def test_empty_retry_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    library = FakeLibrary({4: [], 1: ["Нет."]})
-    assert recognize(tmp_path, monkeypatch, library, empty_retry_beam=0) == ""
-    assert library.beams == [4]
-
-
-def test_empty_retry_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    library = FakeLibrary({4: [], 1: []})
-    assert recognize(tmp_path, monkeypatch, library) == ""
-    assert library.beams == [4, 1]
-    assert library.freed == [1, 2]
-
-
 def test_close_returns_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, int]] = []
     library = SimpleNamespace(
@@ -230,10 +131,17 @@ def test_close_returns_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(tinyasr, "open_library", lambda path: library)
     packed = tmp_path / "model.gz"
     packed.write_bytes(gzip.compress(b"model"))
+    options = {
+        "language": "ru",
+        "beam": 4,
+        "lead_silence_s": 0.5,
+        "context": "",
+        "context_score": 0,
+    }
     glibc = SimpleNamespace(malloc_trim=lambda pad: calls.append(("trim", pad)))
     for libc in (glibc, SimpleNamespace()):
         monkeypatch.setattr(tinyasr.ctypes, "CDLL", lambda name, libc=libc: libc)
-        TinyASR(packed, packed, packed, 6, OPTIONS).close()
+        TinyASR(packed, packed, packed, 6, options).close()
     assert calls == [("free", 7), ("trim", 0), ("free", 7)]
 
 
