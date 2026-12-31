@@ -318,8 +318,11 @@ def hermes_found(answer: Answer) -> bool:
 
 def complete(answer: Answer) -> bool:
     texts = (answer.text, spell_numbers(answer.text))
+    folded = f" {fold_numbers(answer.text)} "
     return all(
-        any(key_found(forms, text) for text in texts) for forms in answer.clip.keys
+        any(key_found(forms, text) for text in texts)
+        or any(f" {fold_numbers(form)} " in folded for form in forms)
+        for forms in answer.clip.keys
     )
 
 
