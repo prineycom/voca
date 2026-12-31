@@ -40,6 +40,7 @@ from stt_ru import (
     p95,
     recognize_adapter,
     recognize_batch,
+    spell_numbers,
     synthetic_noise,
     write_tsv,
 )
@@ -305,7 +306,10 @@ def hermes_found(answer: Answer) -> bool:
 
 
 def complete(answer: Answer) -> bool:
-    return all(key_found(forms, answer.text) for forms in answer.clip.keys)
+    texts = (answer.text, spell_numbers(answer.text))
+    return all(
+        any(key_found(forms, text) for text in texts) for forms in answer.clip.keys
+    )
 
 
 def score(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
