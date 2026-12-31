@@ -478,6 +478,41 @@ def test_freeze_refuses_after_run(home: Path) -> None:
         command("freeze")
 
 
+def write_short(stt: Path) -> None:
+    for phrase in bench.load_corpus(bench.CORPUS_SHORT):
+        for voice in ("a", "b"):
+            path = stt / "short" / f"{phrase.id}-{voice}.wav"
+            stand.write_wav(path, tone((1000, 0.1)))
+
+
+def test_freeze_sets(home: Path) -> None:
+    path = home / "reference" / "sets.json"
+    write_short(home)
+    last = home / "short" / "s30-b.wav"
+    last.unlink()
+    with pytest.raises(SystemExit, match="s30-b"):
+        command("freeze-sets")
+    assert not path.exists()
+    stand.write_wav(last, tone((1000, 0.1)))
+    (home / "compare" / "run-2").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="run-2"):
+        command("freeze-sets")
+    (home / "compare" / "run-2").rmdir()
+    (home / "compare" / "run-1").mkdir()
+    assert command("freeze-sets") == 0
+    saved = json.loads(path.read_text())
+    assert (len(saved["sha256"]), saved["files"]) == (64, 80)
+    assert saved["frozen_at"]
+    with pytest.raises(SystemExit, match="sets.json"):
+        command("freeze-sets")
+    assert json.loads(path.read_text()) == saved
+    path.unlink()
+    stand.write_wav(last, tone((2000, 0.1)))
+    assert command("freeze-sets") == 0
+    assert json.loads(path.read_text())["sha256"] != saved["sha256"]
+    assert not (home / "reference" / "reference.json").exists()
+
+
 def test_run_needs_frozen_reference(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

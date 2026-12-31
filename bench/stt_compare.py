@@ -35,6 +35,7 @@ from stt_ru import (
     cer,
     dbfs,
     duration,
+    extended_noise,
     fold_numbers,
     has_question,
     key_found,
@@ -601,12 +602,26 @@ def load_clips() -> list[Clip]:
     return sorted([*clips, *saved, *noise], key=lambda clip: order.index(clip.set))
 
 
-def load_audio(clips: list[Clip]) -> tuple[list[rtc.AudioFrame], str]:
+def load_new_clips() -> list[Clip]:
+    short = [
+        Clip("short", f"{p.id}-{voice}", p.text, p.keys, False, False, False)
+        for voice in VOICES
+        for p in load_corpus(CORPUS_SHORT)
+    ]
+    noise = [
+        Clip("noise-ext", name, "", [], False, False, False)
+        for name in extended_noise()
+    ]
+    return [*short, *noise]
+
+
+def load_audio(clips: list[Clip], sums: str = "") -> tuple[list[rtc.AudioFrame], str]:
     noise = synthetic_noise()
+    if any(clip.set == "noise-ext" for clip in clips):
+        noise |= extended_noise()
     frames = []
-    sums = ""
     for clip in clips:
-        if clip.set == "noise":
+        if clip.set in ("noise", "noise-ext"):
             frame = noise[clip.item]
             checksum = hashlib.sha256(bytes(frame.data)).hexdigest()
         else:
@@ -618,6 +633,25 @@ def load_audio(clips: list[Clip]) -> tuple[list[rtc.AudioFrame], str]:
         frames.append(frame)
         sums += f"{checksum}  {clip.set}/{clip.item}\n"
     return frames, hashlib.sha256(sums.encode()).hexdigest()
+
+
+def load_new_audio(clips: list[Clip]) -> tuple[list[rtc.AudioFrame], str]:
+    return load_audio(clips, f"{digest(CORPUS_SHORT)}  corpus\n")
+
+
+def cmd_freeze_sets(args: argparse.Namespace) -> int:
+    path = STT_DIR / "reference" / "sets.json"
+    if (STT_DIR / "compare" / "run-2").exists():
+        raise refuse("compare/run-2 уже есть: наборы после прогона не меняют")
+    if path.exists():
+        raise refuse(f"{path} уже есть: наборы заморожены")
+    clips = load_new_clips()
+    _, sha256 = load_new_audio(clips)
+    saved = {"sha256": sha256, "frozen_at": now(), "files": len(clips)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(saved, indent=2) + "\n")
+    print(json.dumps(saved))
+    return 0
 
 
 async def ask(
@@ -770,6 +804,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "short": cmd_short,
     "consensus": cmd_consensus,
     "freeze": cmd_freeze,
+    "freeze-sets": cmd_freeze_sets,
     "run": cmd_run,
     "report": cmd_report,
 }
@@ -788,6 +823,7 @@ def build_parser() -> argparse.ArgumentParser:
     consensus = sub.add_parser("consensus")
     consensus.add_argument("--base-url", required=True)
     sub.add_parser("freeze")
+    sub.add_parser("freeze-sets")
     run = sub.add_parser("run")
     run.add_argument("--label", required=True, choices=list(FAMILIES))
     run.add_argument("--base-url", required=True)
