@@ -194,8 +194,12 @@ def test_false_name() -> None:
     assert score(answer("Хермесу привет", reference="привет"))["false_names"] == 1
     assert score(answer("Приней Хермес", set="noise"))["false_names"] == 2
     assert score(answer("Приней да", reference="Приней да"))["false_names"] == 0
-    assert score(answer("Приней да", reference="* да"))["false_names"] == 0
-    assert score(answer("Приней Приней да", reference="* да"))["false_names"] == 1
+    excused = score(answer("Приней да", reference="* да"))
+    assert (excused["false_names"], excused["excused_names"]) == (0, 1)
+    both = score(answer("Приней Приней да", reference="* да"))
+    assert (both["false_names"], both["excused_names"]) == (1, 1)
+    spoken = score(answer("Приней да", reference="Приней * да"))
+    assert (spoken["false_names"], spoken["excused_names"]) == (0, 0)
 
 
 def test_questions_terms_noise() -> None:
@@ -443,11 +447,12 @@ def test_report_has_no_transcripts(
     calm = {"rss_mib": 100, "time_p50": 0.1, "time_p95": 0.1}
     change_metrics(home, "tinyasr", calm)
     assert command("report", "--run", "1") == 0
-    change_metrics(home, "tinyasr", {"lost": 1})
+    change_metrics(home, "tinyasr", {"lost": 1, "excused_names": 4})
     assert command("report", "--run", "1") == 3
     printed = capsys.readouterr().out
     assert "не пройден" in printed
     assert "c0ffee" in printed
+    assert "| 0 / 0 | 0 / 4 | да |" in printed
     for text in [*(row[2] for row in ROWS), *expected_answers()[1:-5]]:
         assert text not in printed
     for word in ("Приней, открой", "дверь", "погоду", "s1/a"):

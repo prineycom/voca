@@ -125,9 +125,9 @@ THRESHOLDS = (
     ),
     Threshold(
         8,
-        "Имена там, где их не говорили",
+        "Имена там, где их не говорили: случаев / прощено на спорных местах",
         "0 случаев",
-        ("false_names",),
+        ("false_names", "excused_names"),
         lambda new, old: new["false_names"] == 0,
     ),
     Threshold(
@@ -288,10 +288,11 @@ def name_count(text: str, names: Collection[str]) -> int:
     return sum(named(word, names) or word.startswith(HERMES) for word in words(text))
 
 
-def false_names(answer: Answer, names: Collection[str]) -> int:
+def extra_names(answer: Answer, names: Collection[str]) -> tuple[int, int]:
     reference = answer.clip.reference
-    allowed = name_count(reference, names) + reference.count(WILD)
-    return max(0, name_count(answer.text, names) - allowed)
+    extra = max(0, name_count(answer.text, names) - name_count(reference, names))
+    excused = min(extra, reference.count(WILD))
+    return extra - excused, excused
 
 
 def hermes_words(text: str) -> list[str]:
@@ -321,6 +322,7 @@ def score(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
         for name in ("phrases", "history", "live")
     }
     times = [answer.elapsed for answer in phrases]
+    extra = [extra_names(answer, names) for answer in everything]
     return {
         "phrases_complete": sum(complete(a) for a in phrases),
         "phrase_errors": sum(row[0] for row in errors["phrases"]),
@@ -337,7 +339,8 @@ def score(answers: Iterable[Answer], names: Collection[str]) -> Metrics:
             for a in spoken
         ),
         "hermes": sum(a.clip.hermes and hermes_found(a) for a in spoken),
-        "false_names": sum(false_names(a, names) for a in everything),
+        "false_names": sum(false for false, _ in extra),
+        "excused_names": sum(excused for _, excused in extra),
         "terms": sum(complete(a) for a in sets["terms"]),
         "questions": sum(a.clip.question and has_question(a.text) for a in spoken),
         "false_questions": sum(

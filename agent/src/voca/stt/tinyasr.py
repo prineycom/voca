@@ -108,3 +108,6 @@ class TinyASR:
     def close(self) -> None:
         self.library.tinyasr_free(self.model)
         self.model = None
+        trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+        if trim is not None:
+            trim(0)

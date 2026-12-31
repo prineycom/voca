@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import io
 import json
 import os
@@ -8,6 +9,7 @@ from array import array
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,8 +18,9 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from voca.models.control import ModelControl
 from voca.models.model import AudioServer
+from voca.stt import tinyasr
 from voca.stt.server import create_app
-from voca.stt.tinyasr import TinyASRError, join_words
+from voca.stt.tinyasr import TinyASR, TinyASRError, join_words
 
 CONFIG: dict[str, Any] = {
     "host": "127.0.0.1",
@@ -115,6 +118,31 @@ def test_join_words() -> None:
     ]
     assert join_words(words) == "Привет, мир!"
     assert join_words([]) == ""
+
+
+def test_close_returns_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, int]] = []
+    library = SimpleNamespace(
+        tinyasr_version=lambda: 10,
+        tinyasr_load=lambda *args: 7,
+        tinyasr_set_threads=lambda model, threads: None,
+        tinyasr_free=lambda model: calls.append(("free", model)),
+    )
+    monkeypatch.setattr(tinyasr, "open_library", lambda path: library)
+    packed = tmp_path / "model.gz"
+    packed.write_bytes(gzip.compress(b"model"))
+    options = {
+        "language": "ru",
+        "beam": 4,
+        "lead_silence_s": 0.5,
+        "context": "",
+        "context_score": 0,
+    }
+    glibc = SimpleNamespace(malloc_trim=lambda pad: calls.append(("trim", pad)))
+    for libc in (glibc, SimpleNamespace()):
+        monkeypatch.setattr(tinyasr.ctypes, "CDLL", lambda name, libc=libc: libc)
+        TinyASR(packed, packed, packed, 6, options).close()
+    assert calls == [("free", 7), ("trim", 0), ("free", 7)]
 
 
 def test_health_and_models() -> None:
