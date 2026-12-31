@@ -3,14 +3,18 @@ import array
 import asyncio
 import csv
 import json
+import math
 import os
+import random
 import re
 import signal
 import statistics
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from audio_stand import (
@@ -24,10 +28,13 @@ from audio_stand import (
     read_line,
     read_wav,
     trim,
+    write_wav,
 )
 from livekit import rtc
 from livekit.agents import APIError, stt
 from livekit.plugins import silero
+
+from voca.speech.numbers import cardinal, normalize_numbers, ordinal
 
 STT_DIR = BENCH_DIR / "stt"
 CORPUS = ROOT / "bench" / "corpus" / "stt_ru.tsv"
@@ -35,8 +42,26 @@ MODELS_DIR = Path(os.environ.get("VOCA_MODELS_DIR", Path.home() / "models"))
 SAMPLES_DIR = MODELS_DIR / "audio-cpp" / "samples"
 FALLBACK_FILE = SAMPLES_DIR / "cat_Russian_0.wav"
 FRAME_MS = 20
+NOISE_RATE = 16000
+NOISE_SECONDS = 3
 SILENT_PEAK = 2000
 PUNCT = re.compile(r"[^\w\s]|_")
+LATIN = re.compile(r"[A-Za-z]")
+DIGIT_ENDING = re.compile(
+    r"(?<=\d)(?:-(?:[йеяюмх]|ти|ми|мя)"
+    r"|-?(?:[оы]?й|[ое]?го|[ое]?му|[оы]е|ая|ую|[оеы]м|[иы]х))(?![\w])",
+    re.IGNORECASE,
+)
+DOT_HOUR = re.compile(r"(?<![\d.])([01]?\d|2[0-3])\.00(?!\d|\.\d|\s*%)")
+SPLIT_HOUR = re.compile(
+    r"(?<![\d.,:-])(?<!\d )([01]?\d|2[0-3])[ -]00(?![ .,:-]?\d|\s*%)"
+)
+WORD_HOUR = re.compile(
+    rf"\b({'|'.join(cardinal(hour) for hour in range(24))}) 00(?![ .,:-]?\d|\s*%)",
+    re.IGNORECASE,
+)
+DOT_DECIMAL = re.compile(r"(?<![\w.])(\d+)\.(\d)(?!\d|\.\d)")
+HALF = re.compile(r"\b(\d+) с половиной\b")
 
 
 @dataclass
@@ -68,9 +93,9 @@ def duration(frame: rtc.AudioFrame) -> float:
     return frame.samples_per_channel / frame.sample_rate
 
 
-def load_corpus() -> list[Phrase]:
+def load_corpus(path: Path = CORPUS) -> list[Phrase]:
     phrases = []
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         id_, text, keys = line.split("\t")
         phrases.append(Phrase(id_, text, [key.split("/") for key in keys.split("|")]))
     return phrases
@@ -79,6 +104,86 @@ def load_corpus() -> list[Phrase]:
 def normalize(text: str) -> str:
     text = PUNCT.sub(" ", text.lower().replace("ё", "е"))
     return " ".join(text.split())
+
+
+@cache
+def number_words() -> dict[str, str]:
+    values = [*range(21), *range(30, 100, 10), *range(100, 1001, 100)]
+    words = {
+        normalize(form(value, case, gender)): str(value)
+        for value in values
+        for form in (cardinal, ordinal)
+        for case in "ngdaip"
+        for gender in "mfn"
+    }
+    return words | {
+        "двое": "2",
+        "четверо": "4",
+        "четверых": "4",
+        "тысячи": "1000",
+        "тысяч": "1000",
+        "полтора": "1,5",
+        "полторы": "1,5",
+        "полутора": "1,5",
+    }
+
+
+def spell_numbers(text: str) -> str:
+    text = DOT_HOUR.sub(r"\1:00", DIGIT_ENDING.sub("", text))
+    text = SPLIT_HOUR.sub(r"\1:00", text)
+    text = WORD_HOUR.sub(r"\1 ноль-ноль", text)
+    return normalize_numbers(DOT_DECIMAL.sub(r"\1,\2", text))
+
+
+def fold_numbers(text: str) -> str:
+    words = normalize(spell_numbers(text)).split()
+    folded = " ".join(number_words().get(word, word) for word in words)
+    return HALF.sub(r"\1,5", folded)
+
+
+def edit_distance(a: Sequence[str], b: Sequence[str]) -> int:
+    previous = list(range(len(b) + 1))
+    for i, left in enumerate(a, 1):
+        current = [i]
+        for j, right in enumerate(b, 1):
+            current.append(
+                min(
+                    previous[j] + 1,
+                    current[j - 1] + 1,
+                    previous[j - 1] + (left != right),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def error_rate(reference: Sequence[str], hypothesis: Sequence[str]) -> float:
+    if not reference:
+        return 0.0 if not hypothesis else 1.0
+    return edit_distance(reference, hypothesis) / len(reference)
+
+
+def wer(reference: str, hypothesis: str) -> float:
+    return error_rate(fold_numbers(reference).split(), fold_numbers(hypothesis).split())
+
+
+def cer(reference: str, hypothesis: str) -> float:
+    return error_rate(
+        fold_numbers(reference).replace(" ", ""),
+        fold_numbers(hypothesis).replace(" ", ""),
+    )
+
+
+def p95(times: list[float]) -> float:
+    return statistics.quantiles(times, n=20)[18] if len(times) > 1 else times[0]
+
+
+def has_question(text: str) -> bool:
+    return "?" in text
+
+
+def has_latin(text: str) -> bool:
+    return LATIN.search(text) is not None
 
 
 def key_found(forms: list[str], text: str) -> bool:
@@ -126,9 +231,9 @@ async def recognize_batch(
 
 
 async def recognize_adapter(
-    base_url: str, frame: rtc.AudioFrame, vad: silero.VAD
+    base_url: str, frame: rtc.AudioFrame, vad: silero.VAD, model: str
 ) -> tuple[str, int]:
-    adapter = stt.StreamAdapter(stt=make_stt(base_url), vad=vad)
+    adapter = stt.StreamAdapter(stt=make_stt(base_url, model), vad=vad)
     stream = adapter.stream()
     texts: list[str] = []
 
@@ -152,11 +257,97 @@ async def recognize_adapter(
     return " ".join(t for t in texts if t), len(texts)
 
 
-async def run_both(base_url: str, path: Path, vad: silero.VAD) -> Result:
+async def run_both(base_url: str, path: Path, vad: silero.VAD, model: str) -> Result:
     frame = read_wav(path)
-    batch_text, batch_time = await recognize_batch(base_url, frame)
-    adapter_text, finals = await recognize_adapter(base_url, frame, vad)
+    batch_text, batch_time = await recognize_batch(base_url, frame, model)
+    adapter_text, finals = await recognize_adapter(base_url, frame, vad, model)
     return Result(duration(frame), batch_time, batch_text, adapter_text, finals)
+
+
+def out_dir(model: str) -> Path:
+    return STT_DIR if model == STT_MODEL else STT_DIR / model
+
+
+def dbfs(level: float) -> float:
+    return 32767 * 10 ** (level / 20)
+
+
+def scaled(values: list[float], level: float) -> list[int]:
+    top = max(abs(value) for value in values)
+    return [round(value / top * dbfs(level)) for value in values]
+
+
+def pcm_frame(samples: list[int]) -> rtc.AudioFrame:
+    return rtc.AudioFrame(
+        data=array.array("h", samples).tobytes(),
+        sample_rate=NOISE_RATE,
+        num_channels=1,
+        samples_per_channel=len(samples),
+    )
+
+
+def synthetic_noise(seed: int = 103) -> dict[str, rtc.AudioFrame]:
+    rng = random.Random(seed)
+    count = NOISE_RATE * NOISE_SECONDS
+    white = [rng.uniform(-1.0, 1.0) for _ in range(count)]
+    brown = []
+    total = 0.0
+    for value in white:
+        total += value
+        brown.append(total)
+    hum = [
+        sum(
+            weight * math.sin(2 * math.pi * frequency * n / NOISE_RATE)
+            for frequency, weight in ((50, 1.0), (100, 0.5), (150, 0.25))
+        )
+        for n in range(count)
+    ]
+    clicks = [0] * count
+    width = NOISE_RATE * 2 // 1000
+    for _ in range(10):
+        start = rng.randrange(count - width)
+        for k in range(width):
+            sign = 1 if k % 2 == 0 else -1
+            clicks[start + k] = round(sign * dbfs(-12) * (1 - k / width))
+    return {
+        "silence": pcm_frame([0] * count),
+        "white": pcm_frame(scaled(white, -40)),
+        "brown": pcm_frame(scaled(brown, -35)),
+        "hum": pcm_frame(scaled(hum, -35)),
+        "clicks": pcm_frame(clicks),
+    }
+
+
+def noise_taps(rng: random.Random) -> rtc.AudioFrame:
+    count = NOISE_RATE * NOISE_SECONDS
+    width = NOISE_RATE * 30 // 1000
+    values = [0.0] * count
+    for _ in range(8):
+        start = rng.randrange(count - width)
+        for k in range(width):
+            values[start + k] = rng.uniform(-1.0, 1.0) * (1 - k / width)
+    return pcm_frame(scaled(values, -15))
+
+
+def noise_breath(rng: random.Random) -> rtc.AudioFrame:
+    values = [0.0] * (NOISE_RATE * NOISE_SECONDS)
+    width = NOISE_RATE * 8 // 10
+    for start in (NOISE_RATE * 4 // 10, NOISE_RATE * 18 // 10):
+        for k in range(width):
+            envelope = math.sin(math.pi * k / width) ** 2
+            values[start + k] = rng.uniform(-1.0, 1.0) * envelope
+    return pcm_frame(scaled(values, -30))
+
+
+def extended_noise() -> dict[str, rtc.AudioFrame]:
+    sounds = {}
+    for seed in range(104, 108):
+        base = synthetic_noise(seed)
+        for kind in ("white", "brown", "clicks"):
+            sounds[f"{kind}-{seed}"] = base[kind]
+        sounds[f"taps-{seed}"] = noise_taps(random.Random(seed))
+        sounds[f"breath-{seed}"] = noise_breath(random.Random(seed))
+    return sounds
 
 
 def write_tsv(path: Path, header: list[str], rows: list[list[str]]) -> None:
@@ -190,7 +381,7 @@ async def cmd_samples(args: argparse.Namespace) -> int:
             rows.append([path.name, "", "", "", "", "", "", f"skip peak {level}"])
             continue
         try:
-            result = await run_both(args.base_url, path, vad)
+            result = await run_both(args.base_url, path, vad, args.model)
         except (APIError, RuntimeError) as exc:
             print(f"{path.name}: ошибка {exc!r}")
             failed = 1
@@ -216,7 +407,7 @@ async def cmd_samples(args: argparse.Namespace) -> int:
             ]
         )
     write_tsv(
-        STT_DIR / "samples.tsv",
+        out_dir(args.model) / "samples.tsv",
         ["file", "seconds", "batch_s", "rtf", "batch", "adapter", "finals", "status"],
         rows,
     )
@@ -237,12 +428,15 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
     failed = 0
     complete = 0
     rtfs = []
+    wers = []
+    cers = []
+    times = []
     for phrase in load_corpus():
         path = STT_DIR / f"{phrase.id}.wav"
         if not path.exists():
             continue
         try:
-            result = await run_both(args.base_url, path, vad)
+            result = await run_both(args.base_url, path, vad, args.model)
         except (APIError, RuntimeError) as exc:
             print(f"{phrase.id}: ошибка {exc!r}")
             failed = 1
@@ -253,9 +447,15 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
         missing = [k for k in phrase.keys if k not in found]
         if not missing:
             complete += 1
+        word_rate = wer(phrase.text, result.batch_text)
+        char_rate = cer(phrase.text, result.batch_text)
         rtfs.append(result.rtf)
+        wers.append(word_rate)
+        cers.append(char_rate)
+        times.append(result.batch_time)
         print(
             f"{phrase.id}\tключи {len(found)}/{len(phrase.keys)}\tRTF {result.rtf:.3f}"
+            f"\tWER {word_rate:.3f}\tCER {char_rate:.3f}"
         )
         print(f"  эталон:  {phrase.text}")
         print(f"  батч:    {result.batch_text}")
@@ -271,19 +471,74 @@ async def cmd_recordings(args: argparse.Namespace) -> int:
                 f"{len(found)}/{len(phrase.keys)}",
                 "|".join("/".join(k) for k in missing),
                 f"{result.rtf:.4f}",
+                f"{word_rate:.4f}",
+                f"{char_rate:.4f}",
+                f"{result.batch_time:.3f}",
             ]
         )
     if not rows:
         print(f"нет записей {STT_DIR}/<id>.wav: stt_ru.py record")
         return 1
     write_tsv(
-        STT_DIR / "recordings.tsv",
-        ["id", "reference", "batch", "adapter", "keys", "missing", "rtf"],
+        out_dir(args.model) / "recordings.tsv",
+        [
+            "id",
+            "reference",
+            "batch",
+            "adapter",
+            "keys",
+            "missing",
+            "rtf",
+            "wer",
+            "cer",
+            "batch_s",
+        ],
         rows,
     )
     print(
         f"фраз с полным набором ключей {complete}/{len(rows)},"
-        f" RTF медиана {statistics.median(rtfs):.3f}"
+        f" RTF медиана {statistics.median(rtfs):.3f},"
+        f" WER {statistics.mean(wers):.3f}, CER {statistics.mean(cers):.3f},"
+        f" батч p50 {statistics.median(times):.3f} с, p95 {p95(times):.3f} с"
+    )
+    return failed
+
+
+async def cmd_noise(args: argparse.Namespace) -> int:
+    vad = load_vad()
+    rows = []
+    failed = 0
+    for name, frame in synthetic_noise().items():
+        path = STT_DIR / "synthetic" / f"{name}.wav"
+        write_wav(path, frame)
+        try:
+            result = await run_both(args.base_url, path, vad, args.model)
+        except (APIError, RuntimeError) as exc:
+            print(f"{name}: ошибка {exc!r}")
+            failed = 1
+            continue
+        texts = [result.batch_text, result.adapter_text]
+        print(f"{name}\n  батч:    {texts[0]}\n  адаптер: {texts[1]}")
+        flags = [bool(text.strip()) for text in texts] + [has_latin(t) for t in texts]
+        rows.append([name, *texts, *(str(int(flag)) for flag in flags)])
+    write_tsv(
+        out_dir(args.model) / "noise.tsv",
+        [
+            "id",
+            "batch",
+            "adapter",
+            "nonempty_batch",
+            "nonempty_adapter",
+            "latin_batch",
+            "latin_adapter",
+        ],
+        rows,
+    )
+    nonempty = [sum(row[i] == "1" for row in rows) for i in (3, 4)]
+    latin = [sum(row[i] == "1" for row in rows) for i in (5, 6)]
+    print(
+        f"звуков {len(rows)}, непустых батч {nonempty[0]}, адаптер {nonempty[1]};"
+        f" с латиницей батч {latin[0]}, адаптер {latin[1]}"
     )
     return failed
 
@@ -335,11 +590,11 @@ def rtf5_file(explicit: Path | None) -> Path:
     return FALLBACK_FILE
 
 
-async def rtf5_times(base_url: str, path: Path, repeat: int) -> list[float]:
+async def rtf5_times(base_url: str, path: Path, repeat: int, model: str) -> list[float]:
     segment = trim(read_wav(path), 5.0)
     times = []
     for _ in range(repeat):
-        text, elapsed = await recognize_batch(base_url, segment)
+        text, elapsed = await recognize_batch(base_url, segment, model)
         if not text.strip():
             raise RuntimeError(f"пустой текст на {path}")
         times.append(elapsed)
@@ -348,7 +603,7 @@ async def rtf5_times(base_url: str, path: Path, repeat: int) -> list[float]:
 
 async def cmd_rtf5(args: argparse.Namespace) -> int:
     path = rtf5_file(args.file)
-    times = await rtf5_times(args.base_url, path, args.repeat)
+    times = await rtf5_times(args.base_url, path, args.repeat, args.model)
     rtfs = [t / 5.0 for t in times]
     print(
         f"{path} сегмент 5 с × {args.repeat}: RTF медиана {statistics.median(rtfs):.3f},"
@@ -404,17 +659,19 @@ def build_parser() -> argparse.ArgumentParser:
         description="G1: русский STT через audiocpp_server"
     )
     parser.add_argument("--base-url", default=AUDIO_URL)
+    parser.add_argument("--model", default=STT_MODEL)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("samples")
     record = sub.add_parser("record")
     record.add_argument("--from", dest="start")
     record.add_argument("--target")
     sub.add_parser("recordings")
+    sub.add_parser("noise")
     rtf5 = sub.add_parser("rtf5")
     rtf5.add_argument("--file", type=Path)
     rtf5.add_argument("--repeat", type=int, default=5)
     utterances = sub.add_parser("utterances")
-    utterances.add_argument("--model", default=STT_MODEL)
+    utterances.add_argument("--model", default=argparse.SUPPRESS)
     utterances.add_argument("--path", type=Path, default=Path("~/.voca/recordings"))
     return parser
 
@@ -428,6 +685,7 @@ def main() -> int:
     commands = {
         "samples": cmd_samples,
         "recordings": cmd_recordings,
+        "noise": cmd_noise,
         "rtf5": cmd_rtf5,
         "utterances": cmd_utterances,
     }
