@@ -1,8 +1,8 @@
 # AGENTS.md — VOCA
 
 VOCA v4 is a local voice assistant: LiveKit carries the voice, the
-TinyASR server recognises, audio.cpp speaks (and runs the spare recogniser
-Parakeet), llama-server answers, and longer work is delegated to Hermes. This file is the working contract for agents and contributors.
+TinyASR server recognises, Tiny Vanya speaks on the CPU, audio.cpp runs the
+spares (the recogniser Parakeet and the voice Qwen3-TTS), llama-server answers, and longer work is delegated to Hermes. This file is the working contract for agents and contributors.
 
 ## Layout
 
@@ -37,7 +37,7 @@ Parakeet), llama-server answers, and longer work is delegated to Hermes. This fi
   `sqlite.py` — the task file `[delegation].path`; `events.py` — the event kinds (approval, question, result, failure) and states, the event on
   arrival; `danger.py` — the table of danger levels by Hermes descriptions; `voca bench delegate`), `models/`
   (`ModelControl` in `control.py`: the hybrid unload and load — `scripts/down.sh`/`up.sh`
-  for `llm` and `decision`, HTTP to the servers of `asr` (TinyASR by default) and `tts` (audio.cpp) — and the live state;
+  for `llm` and `decision`, HTTP to the servers of `asr` (TinyASR by default) and `tts` (Tiny Vanya by default) — and the live state;
   `model.py`: the names, the state, the parsers, the `Models` port — pure), `tools/` (the main
   model's own tools: `clock.py` (`get_time`, `zoneinfo` only), `weather.py` (`get_weather`,
   Open-Meteo), `search.py` (`web_search`, Firecrawl `POST /v2/search`), `mypi.py`
@@ -52,6 +52,10 @@ Parakeet), llama-server answers, and longer work is delegated to Hermes. This fi
   of its own that the agent does not import: `tinyasr.py` (the library through
   `ctypes`), `server.py` (`python -m voca.stt.server --config <file>`, the
   audio.cpp routes for one `asr` model).
+  `agent/src/voca/tts/` is the Tiny Vanya server of the service `tts`, also a
+  process of its own that the agent does not import: `server.py`
+  (`python -m voca.tts.server --config <file>`, the audio.cpp routes for one
+  `tts` model), the only module that imports `tiny_vanya`.
   `agent/src/voca/speech/` prepares text before TTS: the tool-call markup
   filter, the cut of task ids `call_…` (`ids.py`), the parse of tool calls printed as text, `name{…}` and, for known tool names, `name(…)` (`calls.py`), LaTeX and tables, the quotes audio.cpp rejects (`„‟‚‹` → `«`,
   `“”›` → `»`), numbers as words; stress (`stress.py`) and the first fragment
@@ -98,9 +102,9 @@ Parakeet), llama-server answers, and longer work is delegated to Hermes. This fi
   `voca.target`, `voca-backup.service.in` and `voca-backup.timer`), `update.sh`,
   `backup.sh` (the daily copy of `~/.voca`), `hermes-a2a.sh` (install, status
   and removal of the A2A bridge on the Hermes host), `fetch.sh`, `env.sh`, `decision.sh`,
-  `tinyasr-build.sh` and `tinyasr.sh` (the build and the start of TinyASR), the
+  `tinyasr-build.sh` and `tinyasr.sh` (the build and the start of TinyASR), `tiny-vanya.sh` (the start of Tiny Vanya), the
   `SHA256SUMS` of every download, the audio.cpp `server.json` and
-  `server-tts.json` templates, the TinyASR template `server-tinyasr.json`, the voice samples in `voices/` and
+  `server-tts.json` templates, the TinyASR template `server-tinyasr.json`, the Tiny Vanya template `server-tiny-vanya.json`, the voice samples in `voices/` and
   `llm-profiles/`, one llama-server model profile per file.
 - `.local/` — only what VOCA itself creates: logs (on the direct path only), pid files, the assembled
   `server.json` and `server-tts.json`, recordings. Never committed.
@@ -150,7 +154,7 @@ stand's downloads; it is a stand check, not a CI check.
 | `VOCA_MODELS_DIR` | `$HOME/models` | Root of downloaded models, `models/` in `SHA256SUMS` |
 | `VOCA_LIVEKIT_BIN` | `$VOCA_APPS_DIR/livekit/1.13.11/livekit-server` | livekit-server release binary |
 | `VOCA_AUDIOCPP_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4/audiocpp_server` | audio.cpp server release binary (CPU), for the spare recogniser Parakeet; its ggml libraries sit next to it |
-| `VOCA_AUDIOCPP_CUDA_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4-cuda12.8/audiocpp_server` | audio.cpp server, CUDA 12.8 release build; the stand's TTS process (`scripts/server-tts.json`, `VOCA_TTS_PORT`) and the Qwen3-TTS bench server (`bench/server-qwen3.json`); its CUDA runtime libraries (cudart archive) and libnccl.so.2 (PyPI wheel) sit next to it; ggml is linked in |
+| `VOCA_AUDIOCPP_CUDA_BIN` | `$VOCA_APPS_DIR/audio.cpp/0.9.4-cuda12.8/audiocpp_server` | audio.cpp server, CUDA 12.8 release build; the spare TTS Qwen3-TTS (`VOCA_TTS=qwen3`, `scripts/server-tts.json`, `VOCA_TTS_PORT`) and the Qwen3-TTS bench server (`bench/server-qwen3.json`); its CUDA runtime libraries (cudart archive) and libnccl.so.2 (PyPI wheel) sit next to it; ggml is linked in |
 | `VOCA_TINYASR_LIB` | `$VOCA_APPS_DIR/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/libtinyasr.so` | TinyASR library built by `scripts/tinyasr-build.sh` |
 | `VOCA_LLAMA_BIN` | `$VOCA_APPS_DIR/llama.cpp/llama-b12167/llama-server` | llama-server of the llama.cpp CUDA release; its libraries sit next to it |
 | `VOCA_LLM_PROFILE` | `bolt-e4b` | llama-server model profile, `scripts/llm-profiles/<name>.sh`; only this model is loaded. `bolt-e4b` is the agent's model; `lfm2.5-2.6b` and `lfm3-1.7b` are alternatives, set explicitly |
@@ -164,8 +168,9 @@ stand's downloads; it is a stand check, not a CI check.
 | `VOCA_STT` | `tinyasr` | Recogniser of the service `audio`: `tinyasr` (`scripts/tinyasr.sh`; its known limit is in «Stand») or `parakeet`, the spare (`scripts/audiocpp.sh`) |
 | `VOCA_AUDIO_PORT` | `8082` | Port of the STT server (127.0.0.1, both recognisers) |
 | `VOCA_AUDIO_URL` | `http://127.0.0.1:$VOCA_AUDIO_PORT/v1` | API of the agent's STT; `voca models` run by hand does not read `scripts/env.sh`, so give it this variable for a non-default port |
-| `VOCA_TTS_PORT` | `8085` | Port of the audio.cpp CUDA TTS process (127.0.0.1, `scripts/server-tts.json`) |
-| `VOCA_TTS_URL` | `http://127.0.0.1:$VOCA_TTS_PORT/v1` | audio.cpp CUDA API of the agent's TTS |
+| `VOCA_TTS` | `tiny-vanya` | Voice of the service `tts`: `tiny-vanya` (`scripts/tiny-vanya.sh`, on the CPU) or `qwen3`, the spare (`scripts/audiocpp.sh tts`, on the GPU) |
+| `VOCA_TTS_PORT` | `8085` | Port of the TTS server (127.0.0.1, both voices) |
+| `VOCA_TTS_URL` | `http://127.0.0.1:$VOCA_TTS_PORT/v1` | API of the agent's TTS; `voca models` run by hand does not read `scripts/env.sh`, so give it this variable for a non-default port |
 | `VOCA_LLM_URL` | `http://127.0.0.1:8081/v1` | llama-server API of the agent's LLM |
 | `VOCA_DECISION_MODEL` | `$VOCA_MODELS_DIR/LiquidAI/d1-2B-Q4_K_M.gguf` | GGUF of the decision model for `scripts/decision.sh` |
 | `VOCA_DECISION_PORT` | `8086` | Port of the decision model's llama-server (127.0.0.1) |
@@ -423,8 +428,8 @@ PyPI wheel `nvidia-nccl-cu12` 2.32.3 (`zip:`), and the server runs with
 the only table of services: their checks, commands, ready URLs and timeouts.
 Without a mode it checks the service, writes its own pid to
 `.local/run/<name>.pid` and `exec`s the command (`audiocpp.sh`, `tinyasr.sh`,
-`llama.sh` and `decision.sh` `exec` in turn, so the pid is the server's). For
-`audio` `VOCA_STT` picks the command; `--check` and a start refuse an unknown
+`tiny-vanya.sh`, `llama.sh` and `decision.sh` `exec` in turn, so the pid is the server's). For
+`audio` `VOCA_STT` picks the command, for `tts` `VOCA_TTS`; `--check` and a start refuse an unknown
 value. `--check` only
 checks; `--wait <service> [pid]` polls the ready URL every 0.5 s up to the
 service's timeout (20 s; 120 s for `audio`, `tts`, `llm` and `decision`; 60 s
@@ -492,7 +497,7 @@ processes (no mode: `audio`). `audio` renders `scripts/server.json` into
 `.local/server.json` and uses `VOCA_AUDIOCPP_BIN` (CPU): Parakeet as `asr` in
 `mode: offline` on `VOCA_AUDIO_PORT` (8082). `tts` renders `scripts/server-tts.json` into
 `.local/server-tts.json` and uses `VOCA_AUDIOCPP_CUDA_BIN`: Qwen3-TTS
-1.7B-Base q8_0_v2 as `tts` in `mode: streaming` with `cuda_perf` and the voice
+1.7B-Base q8_0_v2, the spare voice (`VOCA_TTS=qwen3`), as `tts` in `mode: streaming` with `cuda_perf` and the voice
 preset `clone-perf` (a clone of `scripts/voices/qwen3-vd-ru-f2.wav`) on
 `VOCA_TTS_PORT` (8085). Both render with `envsubst '${VOCA_MODELS_DIR}
 ${VOCA_ROOT} ${VOCA_AUDIO_PORT} ${VOCA_TTS_PORT}'` (`voice_ref` is `${VOCA_ROOT}/scripts/voices/…`),
@@ -514,8 +519,19 @@ second decoding of an empty answer was tried and dropped, because it can
 invent words. TinyASR did not pass the comparison with Parakeet; it is the default by
 the engineer's decision (`bench/report_tinyasr.md`).
 
-`scripts/server-tinyasr.json`, `scripts/server.json` and `scripts/server-tts.json`
-set `"ui_management": true`: both the TinyASR server and audio.cpp accept an
+`scripts/tiny-vanya.sh [--check]` runs the default voice Tiny Vanya
+(`VOCA_TTS=tiny-vanya`); Qwen3-TTS is the spare. It renders
+`scripts/server-tiny-vanya.json` with
+`envsubst '${VOCA_MODELS_DIR} ${VOCA_TTS_PORT}'`, checks `agent/.venv`, the
+model with the `.json` next to it and the port, and `exec`s
+`python -m voca.tts.server`. Both voices render `.local/server-tts.json`, which
+`voca models load tts` reads, so while Tiny Vanya runs do not call
+`scripts/audiocpp.sh --check` or `scripts/audiocpp.sh tts --check`: they write
+the Qwen3-TTS config there. The server takes the voice, the speed and the pitch
+from the config, not from the request, and never logs the text (README 0.2).
+
+`scripts/server-tinyasr.json`, `scripts/server.json`, `scripts/server-tiny-vanya.json`
+and `scripts/server-tts.json` set `"ui_management": true`: the TinyASR server, the Tiny Vanya server and audio.cpp accept an
 explicit `POST /v1/models/load` only with it, and `voca models load asr|tts`
 uses that; audio.cpp's web UI stays off (`"ui": false`, `--no-ui`). `voca models unload|load llm|decision`
 calls `scripts/down.sh` or `scripts/up.sh` for that one service (README 1.4),
@@ -996,7 +1012,7 @@ classes come from `livekit-api` in the `agent/` environment.
 | 8081 TCP | llama-server (127.0.0.1) |
 | 8084 TCP | voca agent health (127.0.0.1, `VOCA_AGENT_PORT`) |
 | 8086 TCP | llama-server of the decision model d1-2B (127.0.0.1, `VOCA_DECISION_PORT`; GPU by default) |
-| 8085 TCP | audio.cpp CUDA TTS process, Qwen3-TTS (127.0.0.1, `VOCA_TTS_PORT`, `scripts/server-tts.json`); the bench server `bench/server-qwen3.json` uses the same port and does not run beside it |
+| 8085 TCP | TTS `tts` (127.0.0.1, `VOCA_TTS_PORT`): the voice of `VOCA_TTS` (`scripts/server-tiny-vanya.json` or `scripts/server-tts.json`); the bench server `bench/server-qwen3.json` uses the same port and does not run beside it |
 
 Deviation from `derive:eb1id854:§1`: `voca web` listens on 8083, not 8090,
 because 8090 is taken on the stand host (hyperhdr).

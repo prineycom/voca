@@ -16,6 +16,7 @@ dependencies = [
   "num2words==0.5.14",
   "pydantic-settings>=2.16,<3",
   "ruaccent==1.5.8.3",
+  "tiny-vanya[onnx]==0.4.14",
   "transformers>=4.46,<5",
 ]
 
@@ -28,6 +29,9 @@ dev = [
   "pytest>=9.2,<10",
   "ruff>=0.17,<1",
 ]
+
+[tool.uv.sources]
+tiny-vanya = { url = "https://huggingface.co/region23/tiny-vanya/resolve/4c2bd5ccae1fd397c192d4bcb2d9962a2c6acc20/code/tiny_vanya-0.4.14-py3-none-any.whl" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/voca"]
@@ -45,5 +49,5 @@ strict = true
 files = ["src/voca"]
 
 [[tool.mypy.overrides]]
-module = ["ruaccent", "ruaccent.*", "num2words", "num2words.*"]
+module = ["ruaccent", "ruaccent.*", "num2words", "num2words.*", "tiny_vanya", "tiny_vanya.*"]
 ignore_missing_imports = true
