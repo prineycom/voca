@@ -53,6 +53,13 @@ DIGIT_ENDING = re.compile(
     re.IGNORECASE,
 )
 DOT_HOUR = re.compile(r"(?<![\d.])([01]?\d|2[0-3])\.00(?!\d|\.\d|\s*%)")
+SPLIT_HOUR = re.compile(
+    r"(?<![\d.,:-])(?<!\d )([01]?\d|2[0-3])[ -]00(?![ .,:-]?\d|\s*%)"
+)
+WORD_HOUR = re.compile(
+    rf"\b({'|'.join(cardinal(hour) for hour in range(24))}) 00(?![ .,:-]?\d|\s*%)",
+    re.IGNORECASE,
+)
 DOT_DECIMAL = re.compile(r"(?<![\w.])(\d+)\.(\d)(?!\d|\.\d)")
 HALF = re.compile(r"\b(\d+) с половиной\b")
 
@@ -123,6 +130,8 @@ def number_words() -> dict[str, str]:
 
 def spell_numbers(text: str) -> str:
     text = DOT_HOUR.sub(r"\1:00", DIGIT_ENDING.sub("", text))
+    text = SPLIT_HOUR.sub(r"\1:00", text)
+    text = WORD_HOUR.sub(r"\1 ноль-ноль", text)
     return normalize_numbers(DOT_DECIMAL.sub(r"\1,\2", text))
 
 
