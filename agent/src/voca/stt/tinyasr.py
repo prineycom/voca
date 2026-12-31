@@ -65,6 +65,7 @@ class TinyASR:
     ) -> None:
         self.language = str(options["language"]).encode()
         self.beam = int(options["beam"])
+        self.empty_retry_beam = int(options["empty_retry_beam"])
         self.lead = round(float(options["lead_silence_s"]) * SAMPLE_RATE)
         self.context = str(options["context"]).encode()
         self.context_score = float(options["context_score"])
@@ -86,9 +87,17 @@ class TinyASR:
         audio = array("f", bytes(4 * self.lead))
         audio.extend(pcm)
         samples = (ctypes.c_float * len(audio)).from_buffer(audio)
+        text = self._decode(samples, len(audio), self.beam)
+        if not text and self.empty_retry_beam > 0:
+            text = self._decode(samples, len(audio), self.empty_retry_beam)
+        return text
+
+    def _decode(
+        self, samples: ctypes.Array[ctypes.c_float], count: int, beam: int
+    ) -> str:
         error = ctypes.create_string_buffer(ERROR_SIZE)
         file = self.library.tinyasr_file_new(
-            self.model, self.language, self.beam, error, ERROR_SIZE
+            self.model, self.language, beam, error, ERROR_SIZE
         )
         if not file:
             raise TinyASRError(error.value.decode(errors="replace"))
@@ -96,7 +105,7 @@ class TinyASR:
             self.library.tinyasr_file_set_context(
                 file, None, self.context, None, self.context_score
             )
-            self.library.tinyasr_file_push(file, samples, len(audio))
+            self.library.tinyasr_file_push(file, samples, count)
             self.library.tinyasr_file_finish(file)
             words: list[Mapping[str, Any]] = []
             while (piece := self.library.tinyasr_file_next(file)) is not None:
