@@ -27,7 +27,7 @@ fi
 : "${VOCA_WEB_PORT:=8083}"
 : "${VOCA_PUBLIC_LIVEKIT_URL:=ws://127.0.0.1:7880}"
 : "${VOCA_LIVEKIT_URL:=ws://127.0.0.1:7880}"
-: "${VOCA_STT:=parakeet}"
+: "${VOCA_STT:=tinyasr}"
 : "${VOCA_AUDIO_PORT:=8082}"
 : "${VOCA_AUDIO_URL:=http://127.0.0.1:$VOCA_AUDIO_PORT/v1}"
 : "${VOCA_TTS_PORT:=8085}"

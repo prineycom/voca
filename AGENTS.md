@@ -161,7 +161,7 @@ stand's downloads; it is a stand check, not a CI check.
 | `VOCA_WEB_PORT` | `8083` | Port `voca web` listens on |
 | `VOCA_PUBLIC_LIVEKIT_URL` | `ws://127.0.0.1:7880` | LiveKit URL returned with each token |
 | `VOCA_LIVEKIT_URL` | `ws://127.0.0.1:7880` | LiveKit URL the agent worker connects to |
-| `VOCA_STT` | `parakeet` | Recogniser of the service `audio`: `parakeet` (`scripts/audiocpp.sh`) or `tinyasr` (`scripts/tinyasr.sh`, optional; its known defect is in «Stand») |
+| `VOCA_STT` | `tinyasr` | Recogniser of the service `audio`: `tinyasr` (`scripts/tinyasr.sh`; its known limit is in «Stand») or `parakeet`, the spare (`scripts/audiocpp.sh`) |
 | `VOCA_AUDIO_PORT` | `8082` | Port of the STT server (127.0.0.1, both recognisers) |
 | `VOCA_AUDIO_URL` | `http://127.0.0.1:$VOCA_AUDIO_PORT/v1` | API of the agent's STT; `voca models` run by hand does not read `scripts/env.sh`, so give it this variable for a non-default port |
 | `VOCA_TTS_PORT` | `8085` | Port of the audio.cpp CUDA TTS process (127.0.0.1, `scripts/server-tts.json`) |
@@ -502,15 +502,17 @@ it stops there, and `--check` without a mode checks `audio`, then `tts`.
 Otherwise it `exec`s `audiocpp_server --config <rendered> --no-ui` (README
 0.2); `tts` runs with `LD_LIBRARY_PATH` set to the binary's directory first.
 
-`scripts/tinyasr.sh [--check]` runs the optional recogniser TinyASR in place of
-Parakeet (`VOCA_STT=tinyasr`). It renders `scripts/server-tinyasr.json` with
+`scripts/tinyasr.sh [--check]` runs the default recogniser TinyASR
+(`VOCA_STT=tinyasr`); Parakeet is the spare. It renders `scripts/server-tinyasr.json` with
 `envsubst '${VOCA_MODELS_DIR} ${VOCA_TINYASR_LIB} ${VOCA_AUDIO_PORT}'`, checks
 the build, the weights, `agent/.venv` and the port, and `exec`s
 `python -m voca.stt.server`. Both recognisers render `.local/server.json`, which
 `voca models load asr` reads, so while TinyASR runs do not call
-`scripts/audiocpp.sh --check`: it writes the Parakeet config there. Known defect
-of TinyASR: an empty answer to a one-word reply of 1.2 s
-(`bench/report_tinyasr.md`).
+`scripts/audiocpp.sh --check`: it writes the Parakeet config there. Known limit
+of TinyASR: a rare very short reply comes back empty and has to be repeated. A
+second decoding of an empty answer was tried and dropped, because it can
+invent words. TinyASR did not pass the comparison with Parakeet; it is the default by
+the engineer's decision (`bench/report_tinyasr.md`).
 
 `scripts/server.json` and `scripts/server-tts.json` set `"ui_management": true`:
 audio.cpp then accepts an explicit `POST /v1/models/load`, which `voca models

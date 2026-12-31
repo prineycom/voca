@@ -48,7 +48,7 @@ Check the route with `scripts/check-rtc.sh https://voca.priney.com`. The route h
 
 ### 0.2 Audio stand
 
-audiocpp_server in two processes: Parakeet-TDT 0.6B v3 (speech recognition) on the CPU at `:8082` (service `audio`; `VOCA_STT` can put TinyASR there instead, «TinyASR» below) and Qwen3-TTS (speech synthesis) on the GPU at `:8085` (service `tts`, VOCA-55). Gates G1 and G2 measured Parakeet and Supertonic 3, the earlier synthesis; the result is [bench/report_g1_g2.md](bench/report_g1_g2.md).
+Two processes: speech recognition on the CPU at `:8082` (service `audio`) — TinyASR («TinyASR» below) or, as the spare, Parakeet-TDT 0.6B v3 in audiocpp_server — and Qwen3-TTS (speech synthesis) in audiocpp_server on the GPU at `:8085` (service `tts`, VOCA-55). Gates G1 and G2 measured Parakeet and Supertonic 3, the earlier synthesis; the result is [bench/report_g1_g2.md](bench/report_g1_g2.md).
 
 **audio.cpp.** Release 0.9.4 (`git: f7ac446f 2026-11-04`, `backends: cpu`), build `ubuntu-x64-cpu-portable`: `https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-ubuntu-x64-cpu-portable.tar.gz` — sha256 `02756c556d78ccca8040cab6fbc6c7bf57d4f6ed70fe534e8a9e846bab464687`. `scripts/fetch.sh` downloads the archive to `~/Apps/audio.cpp/0.9.4/` and extracts next to it `audiocpp_server` (sha256 `b4c3e9881165ded6fd63b05e8cefcbf7517bb4c364a518e783d51d2f1a29c6dd`), `libggml.so.0`, `libggml-base.so.0` and every `libggml-cpu-*.so` (ggml picks the variant for the CPU at start; the binary finds them through RUNPATH `$ORIGIN`); each file is a `tar:` line in `scripts/SHA256SUMS`. No build from source. `VOCA_AUDIOCPP_BIN` points at `audiocpp_server`.
 
@@ -57,15 +57,17 @@ audiocpp_server in two processes: Parakeet-TDT 0.6B v3 (speech recognition) on t
 - `Parakeet-TDT-0.6B-v3-GGUF/parakeet-tdt-0.6b-v3-q8_0.gguf` (915 735 760 bytes) — sha256 `6fa498f10f8cb606f041aa9512733cfee842a932359b00b0c45b9b723c4f4f4b`;
 - `Supertonic-3-GGUF/supertonic-3-q8_0.gguf` (454 076 228 bytes) — sha256 `9edd05cf92feab49c6b29721d14c86566459dca7f4a6eeb99306372cdce03697`; benches only since VOCA-55 («Benches»).
 
-**Server config.** `scripts/server.json` is a template; `scripts/audiocpp.sh audio` (or without a mode) renders it with `envsubst '${VOCA_MODELS_DIR} ${VOCA_ROOT} ${VOCA_AUDIO_PORT} ${VOCA_TTS_PORT}'` into `.local/server.json`, checks `VOCA_AUDIOCPP_BIN`, the model files, the voice samples and the port, then `exec`s `audiocpp_server --config .local/server.json --no-ui`. `envsubst` (gettext) and `jq` are required. The config: `127.0.0.1:8082` (`VOCA_AUDIO_PORT`), `backend: cpu`, `threads: 6` (measured against llama-server decode in the report), `lazy_load: false`, `max_loaded_models: 1`, `ui: false`, `ui_management: true`, one model:
+**Parakeet server config.** `scripts/server.json` is a template; `scripts/audiocpp.sh audio` (or without a mode) renders it with `envsubst '${VOCA_MODELS_DIR} ${VOCA_ROOT} ${VOCA_AUDIO_PORT} ${VOCA_TTS_PORT}'` into `.local/server.json`, checks `VOCA_AUDIOCPP_BIN`, the model files, the voice samples and the port, then `exec`s `audiocpp_server --config .local/server.json --no-ui`. `envsubst` (gettext) and `jq` are required. The config: `127.0.0.1:8082` (`VOCA_AUDIO_PORT`), `backend: cpu`, `threads: 6` (measured against llama-server decode in the report), `lazy_load: false`, `max_loaded_models: 1`, `ui: false`, `ui_management: true`, one model:
 
 - `asr` — Parakeet, `mode: offline`: `openai.STT` posts each segment whole, without `stream=true`, and offline mode resamples any input rate.
 
-**TinyASR.** An optional recogniser for the service `audio`, chosen with `VOCA_STT=tinyasr`; the default is Parakeet (`VOCA_STT=parakeet`). TinyASR did not pass the comparison with Parakeet: it answered a one-word reply of 1.2 s with an empty text, so the agent would not hear such a reply ([bench/report_tinyasr.md](bench/report_tinyasr.md)). The cause is the search with `beam: 4`: the speech detector hears that reply, but the search returns no words. Since then an empty answer is decoded once more with `empty_retry_beam: 1` (`0` turns this off); the comparison has not been repeated with this rule yet. TinyASR runs on the CPU, faster than Parakeet and in less memory.
+**TinyASR.** The default recogniser of the service `audio` (`VOCA_STT=tinyasr`); Parakeet is the spare (`VOCA_STT=parakeet`), all its files stay in place. TinyASR did not pass the comparison with Parakeet in either run ([bench/report_tinyasr.md](bench/report_tinyasr.md)); the engineer knew this and chose it anyway. It runs on the CPU, faster than Parakeet and in less memory.
+
+Known limit: now and then a very short reply comes back as an empty text, so the agent does not hear it and it has to be repeated. The search with `beam: 4` drops such a reply. A second decoding with `beam: 1` was tried and dropped, because it can invent words.
 
 - Source: `https://github.com/dkaraush/tinyasr`, commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, Apache-2.0 (its `LICENSE`). There is no release binary: `scripts/tinyasr-build.sh` clones that commit and builds `libtinyasr.so` with Rust 1.99.1 into `$VOCA_APPS_DIR/tinyasr/<commit>/` (`VOCA_TINYASR_LIB`), next to `BUILD.json` with the commit, the Rust version and the sha256; `--check` compares them and builds nothing.
 - Weights: Hugging Face `TelegramMessenger/TinyASR`, revision `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, licence tag apache-2.0: `en-ru-uk.tzf.gz` (English, Russian and Ukrainian) and `silero_vad.onnx.gz`. `scripts/fetch.sh` puts them in `$VOCA_MODELS_DIR/tinyasr/0b8ad96/`.
-- Server: `scripts/tinyasr.sh` renders `scripts/server-tinyasr.json` into `.local/server.json` and runs `python -m voca.stt.server`, which answers the same routes as audio.cpp on `VOCA_AUDIO_PORT`. The config: `threads: 6`, `language: ru`, `beam: 4`, `empty_retry_beam: 1`, 0.5 s of silence before the recording and the hint «Приней Хермес».
+- Server: `scripts/tinyasr.sh` renders `scripts/server-tinyasr.json` into `.local/server.json` and runs `python -m voca.stt.server`, which answers the same routes as audio.cpp on `VOCA_AUDIO_PORT`. The config: `threads: 6`, `language: ru`, `beam: 4`, 0.5 s of silence before the recording and the hint «Приней Хермес».
 
 Build and check it once:
 
@@ -85,7 +87,7 @@ VOCA_AUDIO_URL=http://127.0.0.1:18088/v1 agent/.venv/bin/voca models status asr
 scripts/down.sh audio
 ```
 
-To switch the stand, write `VOCA_STT=tinyasr` in `.env`; to go back, `VOCA_STT=parakeet`. After either change run `scripts/down.sh audio`, then `scripts/up.sh audio`; the port stays the same, so the agent needs no change.
+To put the stand on Parakeet, write `VOCA_STT=parakeet` in `.env`; to go back, `VOCA_STT=tinyasr`. After either change run `scripts/down.sh audio`, then `scripts/up.sh audio`; the port stays the same, so the agent needs no change.
 
 **TTS process.** `scripts/server-tts.json` is the second template; `scripts/audiocpp.sh tts` renders it with the same `envsubst` list into `.local/server-tts.json` (the port is a bare number, so the template is valid JSON only after rendering), runs the same checks with `VOCA_AUDIOCPP_CUDA_BIN` and `exec`s it with `LD_LIBRARY_PATH` set to the binary's directory (an earlier value is kept after it). The config: `127.0.0.1:8085` (`VOCA_TTS_PORT`), `backend: cuda`, `threads: 6`, `lazy_load: false`, `max_loaded_models: 1`, `ui: false`, `ui_management: true`, one model:
 
@@ -141,15 +143,17 @@ The sample f2 is a copy of phrase 6 of the VoiceDesign run `qvd-norm` (VOCA-54);
 cp .env.example .env
 scripts/fetch.sh
 scripts/fetch.sh --check
+scripts/tinyasr-build.sh
 (cd agent && uv sync --locked)
-scripts/audiocpp.sh --check
+scripts/tinyasr.sh --check
+scripts/audiocpp.sh tts --check
 scripts/up.sh audio tts
 curl http://127.0.0.1:8082/health
 curl http://127.0.0.1:8085/health
 scripts/down.sh tts audio
 ```
 
-`scripts/audiocpp.sh --check` checks both modes, `audio` and then `tts`. `:8082/health` answers `backend: cpu`, `models: 1`; `:8085/health` answers `backend: cuda`, `models: 1`.
+`scripts/tinyasr-build.sh` needs Rust 1.99.1 («TinyASR»). `scripts/tinyasr.sh --check` checks the recogniser and `scripts/audiocpp.sh tts --check` the synthesis; `scripts/audiocpp.sh --check` checks Parakeet and then the synthesis. `:8082/health` answers `backend: cpu`, `models: 1`; `:8085/health` answers `backend: cuda`, `models: 1`.
 
 **Benches** (server up), the gate details are in [bench/README.md](bench/README.md):
 
@@ -328,7 +332,7 @@ Host, LiteLLM and Traefik details, and how to revoke the key, live in the owner'
 
 ### 1.1 Agent
 
-The `agent` service is the voice agent: a LiveKit worker (`voca agent start`) that joins the room `voca` when a participant enters and talks in Russian — Silero VAD, STT on `:8082` (audio.cpp or TinyASR, [0.2](#02-audio-stand)), the LLM on llama-server with the `ask_agent` tool (talks to Hermes, [1.3](#13-delegation)), the task and model tools and the own tools (`get_time`, `memory_read`, `memory_write`, `skill_read`, `get_weather`, `web_search`, `mypi_*`, «Own tools» below), text preparation (numbers as words; no stress marks and no first fragment, livekit's sentence tokenizer splits the reply) and Qwen3-TTS with the voice preset `clone-perf` on the audio.cpp TTS process `:8085`. It needs the whole stand: LiveKit, both audio.cpp processes ([0.2](#02-audio-stand)), llama-server ([0.3](#03-llm-stand)) and the page ([0.1](#01-repository-and-launch)).
+The `agent` service is the voice agent: a LiveKit worker (`voca agent start`) that joins the room `voca` when a participant enters and talks in Russian — Silero VAD, STT on `:8082` (TinyASR, or Parakeet in audio.cpp as the spare, [0.2](#02-audio-stand)), the LLM on llama-server with the `ask_agent` tool (talks to Hermes, [1.3](#13-delegation)), the task and model tools and the own tools (`get_time`, `memory_read`, `memory_write`, `skill_read`, `get_weather`, `web_search`, `mypi_*`, «Own tools» below), text preparation (numbers as words; no stress marks and no first fragment, livekit's sentence tokenizer splits the reply) and Qwen3-TTS with the voice preset `clone-perf` on the audio.cpp TTS process `:8085`. It needs the whole stand: LiveKit, both audio.cpp processes ([0.2](#02-audio-stand)), llama-server ([0.3](#03-llm-stand)) and the page ([0.1](#01-repository-and-launch)).
 
 **Steps**, from the repository root:
 
@@ -515,7 +519,7 @@ The pairs are kept in the session snapshot and survive a restart; they are not a
 
 ### 1.4 Model memory
 
-**What it is.** The agent's four models can leave memory and come back without taking the stand down: `llm` (the main llama-server), `decision` (the decision llama-server), `asr` and `tts` (two server processes; `asr` is audio.cpp or, with `VOCA_STT=tinyasr`, the TinyASR server with the same routes). `llm` and `decision` are processes: unloading stops the service with `scripts/down.sh <service>` and frees all of its VRAM and RSS; loading starts it with `scripts/up.sh <service>` (up to 120 s until `/health`). `asr` and `tts` stay inside their running server, `asr` in the process `audio` (`scripts/server.json`, `.local/server.json`) and `tts` in the process `tts` (`scripts/server-tts.json`, `.local/server-tts.json`): unloading is `POST /v1/tasks/unload_models` with `{"model_ids": [...]}`, loading is `POST /v1/models/load` with the model's `id`, `path`, `family`, `task` and `mode`, plus `session_options` when the entry has them (`tts` keeps `cuda_perf` this way), from the rendered config; audio.cpp accepts an explicit load only with `"ui_management": true` in the matching template ([AGENTS.md](AGENTS.md#stand)), otherwise it answers 403. A load of `asr` needs the `audio` service running (`scripts/up.sh audio`), a load of `tts` the `tts` service (`scripts/up.sh tts`). The VAD (Silero) lives in the agent's process and is not unloaded. CLI, API, the page and the voice tools all call one controller, `ModelControl` (`agent/src/voca/models/control.py`), which reads the state live every time: the pid files `.local/run/<service>.pid`, `/health` of llama-server, `GET /v1/models` of audio.cpp, `nvidia-smi` and `/proc/<pid>/status`. With the units installed ([1.5](#15-autostart)) `scripts/down.sh`/`up.sh <service>` go through `systemctl --user stop|start voca-<service>`, and `scripts/run.sh` writes the pid file.
+**What it is.** The agent's four models can leave memory and come back without taking the stand down: `llm` (the main llama-server), `decision` (the decision llama-server), `asr` and `tts` (two server processes; `asr` is the TinyASR server or, with `VOCA_STT=parakeet`, audio.cpp; the routes are the same). `llm` and `decision` are processes: unloading stops the service with `scripts/down.sh <service>` and frees all of its VRAM and RSS; loading starts it with `scripts/up.sh <service>` (up to 120 s until `/health`). `asr` and `tts` stay inside their running server, `asr` in the process `audio` (`scripts/server.json`, `.local/server.json`) and `tts` in the process `tts` (`scripts/server-tts.json`, `.local/server-tts.json`): unloading is `POST /v1/tasks/unload_models` with `{"model_ids": [...]}`, loading is `POST /v1/models/load` with the model's `id`, `path`, `family`, `task` and `mode`, plus `session_options` when the entry has them (`tts` keeps `cuda_perf` this way), from the rendered config; audio.cpp accepts an explicit load only with `"ui_management": true` in the matching template ([AGENTS.md](AGENTS.md#stand)), otherwise it answers 403. A load of `asr` needs the `audio` service running (`scripts/up.sh audio`), a load of `tts` the `tts` service (`scripts/up.sh tts`). The VAD (Silero) lives in the agent's process and is not unloaded. CLI, API, the page and the voice tools all call one controller, `ModelControl` (`agent/src/voca/models/control.py`), which reads the state live every time: the pid files `.local/run/<service>.pid`, `/health` of llama-server, `GET /v1/models` of audio.cpp, `nvidia-smi` and `/proc/<pid>/status`. With the units installed ([1.5](#15-autostart)) `scripts/down.sh`/`up.sh <service>` go through `systemctl --user stop|start voca-<service>`, and `scripts/run.sh` writes the pid file.
 
 **CLI.** `voca models [status|unload|load] [name…|all]` calls the controller directly and works without `voca web`:
 
@@ -608,7 +612,7 @@ Without linger the user's units start only at login, so after a reboot nobody lo
 scripts/update.sh
 ```
 
-It fast-forwards `main` to `origin/main`, builds as in [1.1](#11-agent), checks the downloads (and the TinyASR library when `.env` chooses it), reinstalls the units when their template changed, restarts `voca.target` and checks every service's health and `scripts/check-rtc.sh`. It refuses on a dirty tree, on a branch other than `main` and in a clone whose units are not installed (`scripts/systemd.sh install`). A failure before the restart returns the clone to the previous SHA and builds it again; the services keep running. After the restart the agent comes back to the open page by itself, see [1.2](#12-product-pipeline) «Agent restart».
+It fast-forwards `main` to `origin/main`, builds as in [1.1](#11-agent), checks the downloads (and the TinyASR library unless `.env` chooses Parakeet), reinstalls the units when their template changed, restarts `voca.target` and checks every service's health and `scripts/check-rtc.sh`. It refuses on a dirty tree, on a branch other than `main` and in a clone whose units are not installed (`scripts/systemd.sh install`). A failure before the restart returns the clone to the previous SHA and builds it again; the services keep running. After the restart the agent comes back to the open page by itself, see [1.2](#12-product-pipeline) «Agent restart».
 
 The script does not read `~/.voca`. Compare it with the samples and carry over the differences yourself:
 
