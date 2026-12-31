@@ -282,7 +282,7 @@ def align(reference: str, hypothesis: str) -> tuple[int, int, int]:
 
 def is_lost(answer: Answer) -> bool:
     _, longest, total = align(answer.clip.reference, answer.text)
-    return total > 0 and (not answer.text.strip() or longest >= LOST_WORDS)
+    return total > 0 and (not normalize(answer.text) or longest >= LOST_WORDS)
 
 
 def name_counts(text: str, names: Collection[str]) -> tuple[int, int]:

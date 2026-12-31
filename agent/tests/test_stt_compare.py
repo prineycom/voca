@@ -173,6 +173,8 @@ def test_lost_speech() -> None:
     assert score(answer("а д", reference=reference))["lost"] == 1
     assert score(answer("а г д", reference=reference))["lost"] == 0
     assert score(answer(" ", reference="да"))["lost"] == 1
+    assert score(answer("...", reference="да"))["lost"] == 1
+    assert score(answer("...", set="noise"))["noise"] == 1
     half = "вырос на полтора процента"
     assert bench.align(half, "вырос на процента") == (1, 1, 4)
     assert score(answer("вырос на процента", reference=half))["lost"] == 0
